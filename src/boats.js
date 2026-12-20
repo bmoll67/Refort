@@ -526,6 +526,10 @@ class Boat {
         this.bar.quaternion.copy(camera.quaternion);
         const bk = clamp(camera.position.distanceTo(this.bar.position) / 90, 1, 1.8); this.bar.scale.set(this.barW * bk, this.barH * bk, 1);
         const f = clamp(this.hp / this.maxhp, 0, 1); this.fill.scale.x = f; this.fill.position.x = -(1 - f) / 2;
+        /* the health in numbers above the bar, redrawn only when the figure changes */
+        const hn = Math.max(0, Math.ceil(this.hp)); if (hn !== this.hpN && (this.hpT = (this.hpT || 0) - dt) <= 0) { this.hpN = hn; this.hpT = .15;
+          if (!this.hpC) { const c = this.hpC = document.createElement('canvas'); c.width = 256; c.height = 48; const tx = this.hpX = new THREE.CanvasTexture(c); this.hpM = new THREE.Mesh(HPGEO, new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthTest: false, depthWrite: false, fog: false })); this.hpM.renderOrder = 12; const hh = 4.6; this.hpM.scale.set(hh * this.barH * (256 / 48) / this.barW, hh, 1); this.hpM.position.set(0, 3, .02); this.bar.add(this.hpM); }
+          const g = this.hpC.getContext('2d'); g.clearRect(0, 0, 256, 48); g.font = '800 30px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const tx = hn.toLocaleString('en-GB') + ' / ' + Math.ceil(this.maxhp).toLocaleString('en-GB'); g.lineWidth = 6; g.strokeStyle = 'rgba(8,12,20,.9)'; g.strokeText(tx, 128, 25, 248); g.fillStyle = '#fff'; g.fillText(tx, 128, 25, 248); this.hpX.needsUpdate = true; }
       }
     } else if (this.state === 'sink') {
       this.g.position.y -= dt * (.4 + this.t * .6);
@@ -540,5 +544,5 @@ class Boat {
       if (this.t > 3) this.remove();
     }
   }
-  remove() { if (this.dead) return; this.dead = true; scene.remove(this.g); scene.remove(this.bar); }
+  remove() { if (this.dead) return; this.dead = true; scene.remove(this.g); scene.remove(this.bar); if (this.hpX) { this.hpX.dispose(); this.hpM.material.dispose(); } }
 }
