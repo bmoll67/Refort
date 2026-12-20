@@ -8,14 +8,37 @@
    is for testing. A web relay and Steam's own networking plug in here later without touching the rest. */
 var NET = { role: '', code: '', id: Math.random().toString(36).slice(2, 10), t: null, peers: {}, seat: -1, snapT: 0, aimT: 0, last: 0, map: new Map(), nid: 1, host: null, stat: '' };
 const NET_T = {
-  tab(code) { const ch = new BroadcastChannel('refort-v5-' + code); return { send: m => ch.postMessage(m), on: fn => { ch.onmessage = e => fn(e.data); }, close: () => ch.close() }; }
+  tab(code) { const ch = new BroadcastChannel('refort-v5-' + code); return { send: m => ch.postMessage(m), on: fn => { ch.onmessage = e => fn(e.data); }, close: () => ch.close() }; },
+  /* over the internet: the host takes the room code as its address on a public WebRTC broker (PeerJS), helpers dial it, and after that
+     the browsers talk to each other directly. The library is only fetched when somebody hosts or joins. */
+  web(code, role) {
+    const hid = 'refort-v5-' + String(code).toLowerCase(); let fn = null, conns = [], peer = null, dead = false, tries = 0;
+    const wire = c => { c.on('open', () => { if (dead) return; conns.push(c); if (role === 'guest') netStat('Found game ' + code + '. Taking a seat…'); }); c.on('data', m => { if (fn && !dead) fn(m); }); const gone = () => { conns = conns.filter(x => x !== c); if (role === 'guest' && !dead && NET.seat < 0) netStat('Could not reach the host of game ' + code); }; c.on('close', gone); c.on('error', gone); };
+    const dial = () => { if (dead || !peer) return; wire(peer.connect(hid, { reliable: true, serialization: 'json' })); };
+    const start = () => { if (dead) return; const P = window.Peer; if (!P) { netStat('The connection library did not load'); return; }
+      try { peer = role === 'host' ? new P(hid, NET.opt || {}) : new P(NET.opt || {}); } catch (e) { netStat('This browser cannot open that connection'); return; }
+      peer.on('open', () => { if (dead) return; if (role === 'host') netStat('Hosting game ' + code + '. Give a friend the code and the link.'); else dial(); });
+      peer.on('connection', c => { if (role === 'host') wire(c); else c.close(); });
+      peer.on('disconnected', () => { if (!dead && peer && !peer.destroyed && tries++ < 20) setTimeout(() => { try { if (!dead) peer.reconnect(); } catch (e) { } }, 2000); });
+      peer.on('error', e => { if (dead) return; const k = e && e.type;
+        if (k === 'unavailable-id') { netStat('The code ' + code + ' is already being hosted. Pick another code.'); NET.fail = true; }
+        else if (k === 'peer-unavailable') { if (NET.seat < 0) { netStat('Nobody is hosting game ' + code + ' yet. Trying again…'); setTimeout(dial, 3000); } }
+        else if (k === 'browser-incompatible') netStat('This browser cannot play online');
+        else if (k === 'network' || k === 'server-error' || k === 'socket-error' || k === 'socket-closed') netStat('Could not reach the matchmaking server. This page may block it.');
+        else netStat('Connection problem: ' + (k || 'unknown')); }); };
+    if (window.Peer) start(); else { netStat('Loading the connection…'); const sc = document.createElement('script'); sc.src = NET.lib || 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js'; sc.onload = start; sc.onerror = () => netStat('The connection library could not be loaded. This page may block it.'); document.head.appendChild(sc); }
+    return { send: m => { for (const c of conns) if (c.open) try { c.send(m); } catch (e) { } }, on: f => { fn = f; }, close: () => { dead = true; try { if (peer) peer.destroy(); } catch (e) { } conns = []; } };
+  }
 };
+function netStat(s) { NET.stat = s; if (typeof TESTM !== 'undefined' && (TESTM.open || (typeof DEV !== 'undefined' && DEV.on)) && !(document.activeElement && document.activeElement.id === 'netCode')) try { mistRe(); } catch (e) { } }
+/* which connection to use: over the internet on a real website, two windows of one browser on the Claude page or a file on disk (they block or cannot use the other) */
+function netKind() { const k = lsGet('refort.v5net'); if (k === 'web' || k === 'tab') return k; let h = ''; try { h = location.hostname || ''; } catch (e) { } return location.protocol.indexOf('http') === 0 && !/claude|anthropic|^127\.|^localhost$/.test(h) ? 'web' : 'tab'; }
 const netGuest = () => NET.role === 'guest';
 const netNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
 function netSend(k, d, to) { if (NET.t) try { NET.t.send({ f: NET.id, to: to || '*', k, d }); } catch (e) { } }
 function netOpen(role, code, kind) {
-  netClose(); if (!v5On()) return false; let t; try { t = NET_T[kind || 'tab'](code); } catch (e) { NET.stat = 'This browser cannot open that connection'; return false; }
-  NET.t = t; NET.role = role; NET.code = code; NET.peers = {}; NET.seat = -1; NET.host = null; NET.last = netNow(); t.on(netMsg); return true;
+  netClose(); if (!v5On()) return false; let t; kind = kind || netKind(); try { t = NET_T[kind](code, role); } catch (e) { NET.stat = 'This browser cannot open that connection'; return false; }
+  NET.t = t; NET.kind = kind; NET.fail = false; NET.role = role; NET.code = code; NET.peers = {}; NET.seat = -1; NET.host = null; NET.last = netNow(); t.on(netMsg); return true;
 }
 function netClose() {
   if (NET.t) { netSend('bye', {}); try { NET.t.close(); } catch (e) { } }
@@ -24,7 +47,7 @@ function netClose() {
   NET.t = null; NET.role = ''; NET.peers = {}; NET.seat = -1; NET.stat = '';
 }
 /* ---- hosting ---- */
-function netHost(code) { if (!netOpen('host', code)) return; MATE.seat = -1; NET.stat = 'Hosting game ' + code; }
+function netHost(code, kind) { if (!netOpen('host', code, kind)) return; MATE.seat = -1; if (NET.kind !== 'web') NET.stat = 'Hosting game ' + code; }
 function netHostMsg(m) {
   const d = m.d || {}; let seat = -1; for (const i in NET.peers) if (NET.peers[i].id === m.f) seat = +i;
   if (m.k === 'hello') {
@@ -47,13 +70,13 @@ function netAim(i) { const P = NET.role === 'host' ? NET.peers[i] : null; return
 function netPts(i, n) { const P = NET.role === 'host' ? NET.peers[i] : null; if (P) netSend('pts', { n }, P.id); }
 const netRemote = i => NET.role === 'host' && !!NET.peers[i];
 /* ---- joining ---- */
-function netJoin(code) {
-  if (!netOpen('guest', code)) return; NET.stat = 'Looking for game ' + code + '…'; NET.me = null; try { NET.me = JSON.parse(lsGet('refort.v5me') || 'null'); } catch (e) { } NET.me = netProf(NET.me);
+function netJoin(code, kind) {
+  if (!netOpen('guest', code, kind)) return; if (NET.kind !== 'web' || !NET.stat) NET.stat = 'Looking for game ' + code + '…'; NET.me = null; try { NET.me = JSON.parse(lsGet('refort.v5me') || 'null'); } catch (e) { } NET.me = netProf(NET.me);
   netSend('hello', { prof: NET.me });
 }
 function netGuestMsg(m) {
   const d = m.d || {};
-  if (m.k === 'welcome' && NET.seat < 0) { NET.seat = d.seat | 0; NET.host = m.f; NET.last = netNow(); MATE.p[NET.seat] = NET.me; MATE.seat = NET.seat; NET.stat = 'Joined game ' + NET.code + ' as ' + MIST_NAME[NET.seat].split(' · ')[0];
+  if (m.k === 'welcome' && NET.seat < 0) { NET.seat = d.seat | 0; NET.host = m.f; NET.last = netNow(); MATE.p[NET.seat] = NET.me; MATE.seat = NET.seat; netStat('Joined game ' + NET.code + ' as ' + MIST_NAME[NET.seat].split(' · ')[0]);
     if (!RUN) newRun(); GAME.state = 'wave'; GAME.spawnQ.length = 0; show(null); for (const b of boats) b.remove(); boats.length = 0; NET.map.clear(); bannerText('You are ' + MIST_NAME[NET.seat].split(' · ')[0], 'Your sea stack is rising. Hold the line out here.'); return; }
   if (m.k === 'full') { NET.stat = 'That game is full'; netClose(); NET.stat = 'That game is full'; return; }
   if (m.f !== NET.host || NET.seat < 0) return; NET.last = netNow();
@@ -93,9 +116,9 @@ function netTick(dt) {
   else { if (NET.seat < 0) { if (now - NET.last > 1.5) { NET.last = now; netSend('hello', { prof: NET.me }); } return; } if (now - NET.last > 10) { netClose(); NET.stat = 'Lost the connection to the host'; return; } netGuestTick(dt); }
 }
 function netDev(sel, num, row) {
-  const code = NET.code || lsGet('refort.v5code') || 'DOVER';
-  return row('Multiplayer test', `<input id="netCode" value="${String(code).replace(/[^A-Za-z0-9]/g, '')}" maxlength="8" style="width:90px;height:34px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;padding:0 8px;font:700 14px system-ui;text-transform:uppercase"> <button class="btn2" data-net="host" style="margin:2px">Host this game</button><button class="btn2" data-net="join" style="margin:2px">Join as a helper</button><button class="btn2" data-net="leave" style="margin:2px" ${NET.role ? '' : 'disabled'}>Leave</button> <span class="note">${NET.stat || 'Not connected.'} ${NET.role === 'host' ? Object.keys(NET.peers).length + ' helper(s) connected.' : ''} This first connection links two windows of the same browser on the same site. It is for testing the sync, not for playing over the internet yet.</span>`);
+  const code = NET.code || lsGet('refort.v5code') || 'DOVER', kind = NET.role ? NET.kind : netKind();
+  return row('Play together', sel('v5net', [['web', 'Over the internet'], ['tab', 'Two windows of this browser']], kind) + `<br><input id="netCode" value="${String(code).replace(/[^A-Za-z0-9]/g, '')}" maxlength="8" style="width:90px;height:34px;margin-top:4px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;padding:0 8px;font:700 14px system-ui;text-transform:uppercase"> <button class="btn2" data-net="host" style="margin:2px">Host this game</button><button class="btn2" data-net="join" style="margin:2px">Join as a helper</button><button class="btn2" data-net="leave" style="margin:2px" ${NET.role ? '' : 'disabled'}>Leave</button> <span class="note">${NET.stat || 'Not connected.'} ${NET.role === 'host' ? Object.keys(NET.peers).length + ' helper(s) connected.' : ''} The host starts a run, picks a code and presses Host. A helper opens the same link, types the same code and presses Join.</span>`);
 }
-function netDevWire(e) { e.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { const c = ((e.querySelector('#netCode') || {}).value || 'DOVER').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'DOVER'; lsSet('refort.v5code', c); if (b.dataset.net === 'host') netHost(c); else if (b.dataset.net === 'join') netJoin(c); else netClose(); mistRe(); }); }
+function netDevWire(e) { const kn = e.querySelector('[data-dv="v5net"]'); if (kn) kn.onchange = () => { lsSet('refort.v5net', kn.value); if (NET.role) netClose(); mistRe(); }; e.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { const c = ((e.querySelector('#netCode') || {}).value || 'DOVER').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'DOVER'; lsSet('refort.v5code', c); if (b.dataset.net === 'host') netHost(c); else if (b.dataset.net === 'join') netJoin(c); else netClose(); mistRe(); }); }
 addEventListener('pagehide', () => { if (NET.role) netClose(); });
-Object.assign(window.REFORT, { NET, NET_T, netHost, netJoin, netClose, netSnap, netTick });
+Object.assign(window.REFORT, { netKind, NET, NET_T, netHost, netJoin, netClose, netSnap, netTick });
