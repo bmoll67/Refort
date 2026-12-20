@@ -1,0 +1,101 @@
+/* ================= V5 multiplayer core (dev only) =================
+   One player hosts. The host's game is the truth: it alone spawns boats, runs the wave and decides what is hit. A helper who joins
+   is given a seat (player 2, 3 or 4) and sends only what their hands do: where their gun points, whether they are firing, what they
+   buy, and their own skill tree, which lives in their own save and travels with them. The host sends everyone the state of the sea
+   several times a second and each helper's screen follows it.
+
+   The connection itself is a small swappable part (NET_T): anything with send, on and close. 'tab' links windows of one browser and
+   is for testing. A web relay and Steam's own networking plug in here later without touching the rest. */
+var NET = { role: '', code: '', id: Math.random().toString(36).slice(2, 10), t: null, peers: {}, seat: -1, snapT: 0, aimT: 0, last: 0, map: new Map(), nid: 1, host: null, stat: '' };
+const NET_T = {
+  tab(code) { const ch = new BroadcastChannel('refort-v5-' + code); return { send: m => ch.postMessage(m), on: fn => { ch.onmessage = e => fn(e.data); }, close: () => ch.close() }; }
+};
+const netGuest = () => NET.role === 'guest';
+const netNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+function netSend(k, d, to) { if (NET.t) try { NET.t.send({ f: NET.id, to: to || '*', k, d }); } catch (e) { } }
+function netOpen(role, code, kind) {
+  netClose(); if (!v5On()) return false; let t; try { t = NET_T[kind || 'tab'](code); } catch (e) { NET.stat = 'This browser cannot open that connection'; return false; }
+  NET.t = t; NET.role = role; NET.code = code; NET.peers = {}; NET.seat = -1; NET.host = null; NET.last = netNow(); t.on(netMsg); return true;
+}
+function netClose() {
+  if (NET.t) { netSend('bye', {}); try { NET.t.close(); } catch (e) { } }
+  if (NET.role === 'host') for (const i in NET.peers) mistJoin(+i, false);
+  if (NET.role === 'guest') { for (const b of NET.map.values()) b.remove(); NET.map.clear(); if (typeof DAY !== 'undefined') DAY.hold = null; MATE.seat = -1; MATE.p.length = 0; for (let i = 0; i < 3; i++) MIST.in[i] = false; if (RUN) mistPlace(); }
+  NET.t = null; NET.role = ''; NET.peers = {}; NET.seat = -1; NET.stat = '';
+}
+/* ---- hosting ---- */
+function netHost(code) { if (!netOpen('host', code)) return; MATE.seat = -1; NET.stat = 'Hosting game ' + code; }
+function netHostMsg(m) {
+  const d = m.d || {}; let seat = -1; for (const i in NET.peers) if (NET.peers[i].id === m.f) seat = +i;
+  if (m.k === 'hello') {
+    if (seat < 0) { for (let i = 0; i < 3 && seat < 0; i++) if (!NET.peers[i] && !MIST.in[i]) seat = i; if (seat < 0) { netSend('full', {}, m.f); return; } NET.peers[seat] = { id: m.f, last: netNow(), aim: null }; MATE.p[seat] = netProf(d.prof); if (RUN) mistDefs(); mistJoin(seat, true); }
+    netSend('welcome', { seat }, m.f); return; }
+  if (seat < 0) return; const P = NET.peers[seat]; P.last = netNow();
+  if (m.k === 'aim') P.aim = d;
+  else if (m.k === 'prof') { MATE.p[seat] = netProf(d.prof); if (RUN && mistOn()) { const ys = {}; mistPlace(); } }
+  else if (m.k === 'act' && typeof d.a === 'string' && RUN && mistOn()) { const s0 = MATE.seat, i0 = MATE.i; MATE.seat = seat; MATE.i = seat; NET.quiet = true; try { mateDo(d.a); } finally { NET.quiet = false; MATE.seat = s0; MATE.i = i0; } }
+  else if (m.k === 'bye') { delete NET.peers[seat]; mistJoin(seat, false); }
+}
+function netProf(p) { const o = { pts: 0, got: 0, own: {} }; if (p && typeof p === 'object') { o.pts = p.pts | 0; o.got = p.got | 0; if (typeof p.w === 'string') o.w = p.w; for (const B of MATE_T) for (const N of B[2]) { const v = p.own && p.own[N[0]] | 0; if (v > 0) o.own[N[0]] = Math.min(N[2], v); } } return o; } /* never trust what arrives: only known skills, never above their limits */
+function netSnap() {
+  const bs = []; for (const b of boats) { if (b.dead || (b.state !== 'go' && b.state !== 'retreat')) continue; if (!b.nid) b.nid = NET.nid++; bs.push([b.nid, b.type, Math.round(b.x * 10) / 10, Math.round(b.z * 10) / 10, Math.round(b.yaw * 100) / 100, Math.round(clamp(b.hp / b.maxhp, 0, 1) * 1000) / 1000]); }
+  const g = RUN ? RUN.gunLv : {}, st = MIST.st.filter(S => !S.gone).map(S => [S.i, Math.round(S.hp), Math.round(S.max), S.down ? 1 : 0]), lv = {}; for (let i = 0; i < 3; i++) if (MIST.in[i]) lv[i] = mP(i).own;
+  return { w: RUN ? RUN.wave : 0, s: GAME.state, hp: RUN ? [Math.round(RUN.hp), Math.round(RUN.hpMax)] : [0, 0], left: GAME.spawnQ.length, tod: typeof DAY !== 'undefined' ? Math.round(DAY.tod * 100) / 100 : 12, b: bs, in: MIST.in.slice(), st, m: RUN && mistOn() ? { d: g.mist, o: g.mistO, c: g.mistC, g: g.mistG, w: g.mistW || [] } : null, lv };
+}
+/* what the host's turn of the gun loop asks: is this seat's gun in a friend's hands, and where is it pointing? */
+function netAim(i) { const P = NET.role === 'host' ? NET.peers[i] : null; return P ? (P.aim || { idle: 1 }) : null; }
+function netPts(i, n) { const P = NET.role === 'host' ? NET.peers[i] : null; if (P) netSend('pts', { n }, P.id); }
+const netRemote = i => NET.role === 'host' && !!NET.peers[i];
+/* ---- joining ---- */
+function netJoin(code) {
+  if (!netOpen('guest', code)) return; NET.stat = 'Looking for game ' + code + '…'; NET.me = null; try { NET.me = JSON.parse(lsGet('refort.v5me') || 'null'); } catch (e) { } NET.me = netProf(NET.me);
+  netSend('hello', { prof: NET.me });
+}
+function netGuestMsg(m) {
+  const d = m.d || {};
+  if (m.k === 'welcome' && NET.seat < 0) { NET.seat = d.seat | 0; NET.host = m.f; NET.last = netNow(); MATE.p[NET.seat] = NET.me; MATE.seat = NET.seat; NET.stat = 'Joined game ' + NET.code + ' as ' + MIST_NAME[NET.seat].split(' · ')[0];
+    if (!RUN) newRun(); GAME.state = 'wave'; GAME.spawnQ.length = 0; show(null); for (const b of boats) b.remove(); boats.length = 0; NET.map.clear(); bannerText('You are ' + MIST_NAME[NET.seat].split(' · ')[0], 'Your sea stack is rising. Hold the line out here.'); return; }
+  if (m.k === 'full') { NET.stat = 'That game is full'; netClose(); NET.stat = 'That game is full'; return; }
+  if (m.f !== NET.host || NET.seat < 0) return; NET.last = netNow();
+  if (m.k === 'snap') netApply(d);
+  else if (m.k === 'pts') { const n = clamp(d.n | 0, 0, 5); NET.me.pts += n; NET.me.got += n; mSave(NET.seat); bannerText('+' + n + ' skill point' + (n > 1 ? 's' : ''), 'Your stack stood to the end of the wave'); }
+  else if (m.k === 'bye') { netClose(); NET.stat = 'The host has left'; bannerText('The host has left', 'The game is over'); }
+}
+function netApply(s) {
+  if (!RUN) return; NET.snap = s; RUN.wave = s.w | 0; if (s.hp) { RUN.hpMax = s.hp[1] || 1; RUN.hp = s.hp[0]; } NET.hostState = s.s; NET.left = (s.left | 0) + s.b.length; if (typeof DAY !== 'undefined' && s.tod != null) DAY.hold = +s.tod; /* the helper sees the host's hour of the day */
+  /* the stacks: who is here, what is built on them, how they are holding up */
+  const g = RUN.gunLv; mistDefs(); let re = false; for (let i = 0; i < 3; i++) if (!!s.in[i] !== !!MIST.in[i]) { MIST.in[i] = !!s.in[i]; re = true; }
+  if (s.m) { const key = JSON.stringify([s.m.d, s.m.o, s.m.w, s.lv]); if (key !== NET.mKey) { NET.mKey = key; g.mist = s.m.d; g.mistO = s.m.o; g.mistW = s.m.w; for (const i in s.lv) if (+i !== NET.seat) MATE.p[+i] = netProf({ own: s.lv[i] }); re = true; } g.mistC = s.m.c; g.mistG = s.m.g; }
+  if (re) mistPlace();
+  { const pk = JSON.stringify(s.m ? [s.m.c, s.m.g] : 0); if ((re || pk !== NET.pKey) && MATE.el && MATE.el.style.display === 'flex') mateOpen(MATE.i); NET.pKey = pk; }
+  if (s.s === 'over' && NET.wasState !== 'over') bannerText('The fort has fallen', 'The host\'s run is over'); NET.wasState = s.s;
+  for (const q of s.st) { const S = mSt(q[0]); if (S) { S.hp = q[1]; S.max = q[2] || 1; S.down = !!q[3]; } }
+  /* the boats: make the ones we have not seen, steer the ones we have, sink the ones that are gone */
+  const seen = new Set();
+  for (const q of s.b) { let b = NET.map.get(q[0]); if (!b || b.dead) { if (!BT[q[1]]) continue; b = new Boat(q[1], q[2], q[3], 1, 1); b.speed = 0; b.vx = b.vz = 0; b.lane = q[2]; b.damage = () => { }; boats.push(b); NET.map.set(q[0], b); }
+    b.nx = q[2]; b.nz = q[3]; b.nyaw = q[4]; b.hp = q[5] * b.maxhp; seen.add(q[0]); }
+  for (const [id, b] of NET.map) if (!seen.has(id)) { NET.map.delete(id); if (!b.dead && b.state !== 'sink') { b.state = 'sink'; b.t = 0; if (b.bar) b.bar.visible = false; try { explodeFX(b.x, 1, b.z, clamp(b.r / 4, .6, 2)); AU.splash(); } catch (_) { } } }
+}
+function netGuestTick(dt) {
+  if (!RUN) return; GAME.spawnQ.length = 0; if (GAME.state !== 'wave' && GAME.state !== 'paused') { GAME.state = 'wave'; show(null); }
+  for (const b of NET.map.values()) { if (b.dead || b.nx == null) continue; const k = Math.min(1, dt * 9); b.x += (b.nx - b.x) * k; b.z += (b.nz - b.z) * k; let d = b.nyaw - b.yaw; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; b.yaw += d * k; b.vx = b.vz = 0; }
+  if ((NET.aimT -= dt) <= 0) { NET.aimT = .08; netSend('aim', { yaw: Math.round(MATE.yaw * 1000) / 1000, pit: Math.round(MATE.pit * 1000) / 1000, ax: Math.round((MATE.ax || 0) * 10) / 10, az: Math.round((MATE.az || 0) * 10) / 10, f: MATE.cam && GAME.firing ? 1 : 0, on: MATE.cam ? 1 : 0 }, NET.host); }
+}
+/* a helper's purchases go to the host to be made there; their skill tree is their own and only reported */
+function netAct(a) { netSend('act', { a }, NET.host); }
+function netProfSend() { netSend('prof', { prof: NET.me }, NET.host); }
+/* ---- both ---- */
+function netMsg(m) { if (!m || typeof m !== 'object' || m.f === NET.id || (m.to !== '*' && m.to !== NET.id)) return; try { if (NET.role === 'host') netHostMsg(m); else if (NET.role === 'guest') netGuestMsg(m); } catch (e) { if (!NET.err) { NET.err = String(e && e.message); console.error(e); } } }
+function netTick(dt) {
+  if (!NET.role) return; const now = netNow();
+  if (NET.role === 'host') { for (const i in NET.peers) if (now - NET.peers[i].last > 8) { delete NET.peers[i]; mistJoin(+i, false); bannerText(MIST_NAME[+i].split(' · ')[0] + ' lost their connection', ''); }
+    if (now - NET.snapT > .12) { NET.snapT = now; netSend('snap', netSnap()); } }
+  else { if (NET.seat < 0) { if (now - NET.last > 1.5) { NET.last = now; netSend('hello', { prof: NET.me }); } return; } if (now - NET.last > 10) { netClose(); NET.stat = 'Lost the connection to the host'; return; } netGuestTick(dt); }
+}
+function netDev(sel, num, row) {
+  const code = NET.code || lsGet('refort.v5code') || 'DOVER';
+  return row('Multiplayer test', `<input id="netCode" value="${String(code).replace(/[^A-Za-z0-9]/g, '')}" maxlength="8" style="width:90px;height:34px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;padding:0 8px;font:700 14px system-ui;text-transform:uppercase"> <button class="btn2" data-net="host" style="margin:2px">Host this game</button><button class="btn2" data-net="join" style="margin:2px">Join as a helper</button><button class="btn2" data-net="leave" style="margin:2px" ${NET.role ? '' : 'disabled'}>Leave</button> <span class="note">${NET.stat || 'Not connected.'} ${NET.role === 'host' ? Object.keys(NET.peers).length + ' helper(s) connected.' : ''} This first connection links two windows of the same browser on the same site. It is for testing the sync, not for playing over the internet yet.</span>`);
+}
+function netDevWire(e) { e.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { const c = ((e.querySelector('#netCode') || {}).value || 'DOVER').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'DOVER'; lsSet('refort.v5code', c); if (b.dataset.net === 'host') netHost(c); else if (b.dataset.net === 'join') netJoin(c); else netClose(); mistRe(); }); }
+addEventListener('pagehide', () => { if (NET.role) netClose(); });
+Object.assign(window.REFORT, { NET, NET_T, netHost, netJoin, netClose, netSnap, netTick });
