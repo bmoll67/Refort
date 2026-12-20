@@ -408,8 +408,8 @@ class PSys {
     g.setAttribute('s', new THREE.BufferAttribute(this.siz, 1).setUsage(THREE.DynamicDrawUsage));
     this.g = g;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { k: { value: 400 } },
-      vertexShader: 'attribute vec4 c;attribute float s;varying vec4 vc;uniform float k;void main(){vc=c;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(s*k/-mv.z,0.,256.);gl_Position=projectionMatrix*mv;}',
+      uniforms: { k: { value: 400 }, fk: { value: 0 }, fn: { value: 28 }, ff: { value: 150 } }, /* fk: how thick the weather fog is; wakes, spray and smoke fade into it with distance as the boats do */
+      vertexShader: 'attribute vec4 c;attribute float s;varying vec4 vc;uniform float k;uniform float fk;uniform float fn;uniform float ff;void main(){vc=c;vec4 mv=modelViewMatrix*vec4(position,1.);vc.a*=1.-fk*(.25+.75*smoothstep(fn,ff,-mv.z));gl_PointSize=clamp(s*k/-mv.z,0.,256.);gl_Position=projectionMatrix*mv;}',
       fragmentShader: 'varying vec4 vc;void main(){vec2 p=gl_PointCoord-.5;float d=length(p);if(d>.5)discard;gl_FragColor=vec4(vc.rgb,vc.a*smoothstep(.5,.12,d));}',
       transparent: true, depthWrite: false, blending
     });
@@ -423,6 +423,7 @@ class PSys {
   }
   update(dt) {
     const L = this.L; let j = 0;
+    { const U = this.mat.uniforms, fk = typeof WX !== 'undefined' && WX ? WX.fogK || 0 : 0; U.fk.value = Math.min(1, fk * 1.15); if (fk > 0 && typeof scene !== 'undefined' && scene.fog) { U.fn.value = scene.fog.near * .8; U.ff.value = scene.fog.far * .9; } }
     for (let i = 0; i < L.length; i++) {
       const p = L[i]; p.t += dt; if (p.t >= p.life) continue;
       const f = Math.max(0, 1 - p.drag * dt);
