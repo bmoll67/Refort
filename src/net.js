@@ -30,7 +30,7 @@ const NET_T = {
     return { send: m => { for (const c of conns) if (c.open) try { c.send(m); } catch (e) { } }, on: f => { fn = f; }, close: () => { dead = true; try { if (peer) peer.destroy(); } catch (e) { } conns = []; } };
   }
 };
-function netStat(s) { NET.stat = s; if (typeof TESTM !== 'undefined' && (TESTM.open || (typeof DEV !== 'undefined' && DEV.on)) && !(document.activeElement && document.activeElement.id === 'netCode')) try { mistRe(); } catch (e) { } }
+function netStat(s) { NET.stat = s; if (typeof FRND !== 'undefined' && FRND.open && !(document.activeElement && document.activeElement.id === 'frCode')) try { frndOpen(true); } catch (e) { } if (typeof TESTM !== 'undefined' && (TESTM.open || (typeof DEV !== 'undefined' && DEV.on)) && !(document.activeElement && document.activeElement.id === 'netCode')) try { mistRe(); } catch (e) { } }
 /* which connection to use: over the internet on a real website, two windows of one browser on the Claude page or a file on disk (they block or cannot use the other) */
 function netKind() { const k = lsGet('refort.v5net'); if (k === 'web' || k === 'tab') return k; let h = ''; try { h = location.hostname || ''; } catch (e) { } return location.protocol.indexOf('http') === 0 && !/claude|anthropic|^127\.|^localhost$/.test(h) ? 'web' : 'tab'; }
 const netGuest = () => NET.role === 'guest';
@@ -78,7 +78,7 @@ function netJoin(code, kind) {
 function netGuestMsg(m) {
   const d = m.d || {};
   if (m.k === 'welcome' && NET.seat < 0) { NET.seat = d.seat | 0; NET.host = m.f; NET.last = netNow(); MATE.p[NET.seat] = NET.me; MATE.seat = NET.seat; netStat('Joined game ' + NET.code + ' as ' + MIST_NAME[NET.seat].split(' · ')[0]);
-    newRun(); RUN.net = true; /* a helper's game is a stand-in for the host's: it is never saved over their own run */ $('#hud').classList.remove('hide'); GAME.state = 'wave'; GAME.spawnQ.length = 0; show(null); for (const b of boats) b.remove(); boats.length = 0; NET.map.clear(); bannerText('You are ' + MIST_NAME[NET.seat].split(' · ')[0], 'Your sea stack is rising. Hold the line out here.'); mateLobby(true); return; }
+    newRun(); RUN.net = true; /* a helper's game is a stand-in for the host's: it is never saved over their own run */ $('#hud').classList.remove('hide'); GAME.state = 'wave'; GAME.spawnQ.length = 0; show(null); for (const b of boats) b.remove(); boats.length = 0; NET.map.clear(); bannerText('You are ' + MIST_NAME[NET.seat].split(' · ')[0], 'Your sea stack is rising. Hold the line out here.'); if (typeof frndOpen === 'function') frndOpen(false); mateLobby(true); return; }
   if (m.k === 'full') { NET.stat = 'That game is full'; netClose(); NET.stat = 'That game is full'; return; }
   if (m.f !== NET.host || NET.seat < 0) return; NET.last = netNow();
   if (m.k === 'snap') netApply(d);
@@ -125,6 +125,38 @@ function netDev(sel, num, row) {
 }
 function netDevWire(e) { const kn = e.querySelector('[data-dv="v5net"]'); if (kn) kn.onchange = () => { lsSet('refort.v5net', kn.value); if (NET.role) netClose(); mistRe(); }; e.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { const c = ((e.querySelector('#netCode') || {}).value || 'DOVER').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'DOVER'; lsSet('refort.v5code', c); if (b.dataset.net === 'host') netHost(c); else if (b.dataset.net === 'join') netJoin(c); else netClose(); mistRe(); }); }
 addEventListener('pagehide', () => { if (NET.role) netClose(); });
-Object.assign(window.REFORT, { netKind, NET, NET_T, netHost, netJoin, netClose, netSnap, netTick });
+Object.assign(window.REFORT, { frndOpen, frndOk, FRND, netKind, NET, NET_T, netHost, netJoin, netClose, netSnap, netTick });
+
+/* ---- Play with friends: the way in from the main menu ---- */
+var FRND = { el: null, chip: null, key: '' };
+function frndOk() { return testOn() || devSave() || netKind() === 'web' || lsGet('refort.v5net') === 'web'; } /* offered where the internet connection can work: a real website, not the Claude page */
+function frndOpen(open) {
+  if (!FRND.el) { if (!open) return; const e = FRND.el = document.createElement('div'); e.id = 'frnd'; e.style.cssText = 'position:fixed;inset:0;z-index:73;background:rgba(6,10,18,.86);display:none;align-items:center;justify-content:center;padding:12px'; for (const k of ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'wheel']) e.addEventListener(k, v => v.stopPropagation());
+    e.addEventListener('click', v => { v.stopPropagation(); const b = v.target.closest('[data-fr]'); if (!b || b.disabled) return; const a = b.dataset.fr; try { AU.init(); AU.ui(); } catch (_) { }
+      const c = ((e.querySelector('#frCode') || {}).value || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      if (a === 'x') { frndOpen(false); return; }
+      if (a === 'leave') { netClose(); frndOpen(true); return; }
+      if (a === 'new') { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let r = ''; for (let i = 0; i < 6; i++) r += A[Math.floor(Math.random() * A.length)]; e.querySelector('#frCode').value = r; return; }
+      if (c.length < 4) { FRND.msg = 'Type a room code of at least 4 letters or numbers first.'; frndOpen(true); return; }
+      FRND.msg = ''; lsSet('refort.mp', '1'); lsSet('refort.v5code', c); if (a === 'host') netHost(c); else if (a === 'join') netJoin(c); frndOpen(true); });
+    document.body.appendChild(e); }
+  const e = FRND.el; FRND.open = !!open; e.style.display = open ? 'flex' : 'none'; frndChip(); if (!open) return;
+  const code = String(NET.code || lsGet('refort.v5code') || '').replace(/[^A-Za-z0-9]/g, ''), host = NET.role === 'host', gst = NET.role === 'guest', n = host ? Object.keys(NET.peers).length : 0, hold = document.activeElement && document.activeElement.id === 'frCode' ? document.activeElement.value : null;
+  e.innerHTML = `<div style="width:min(520px,96vw);max-height:94vh;overflow:auto;box-sizing:border-box;background:#101a28;border:2px solid #9fd0ff;border-radius:16px;padding:18px 20px;color:#fff;font:500 15px system-ui;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Play with friends <small style="font:600 12px system-ui;opacity:.7">beta</small></h2><button class="btn2" data-fr="x" style="min-height:36px;padding:0 12px">Close</button></div>
+    <p class="note" style="margin:8px 0 12px">One player hosts and defends the fort as usual. Up to three friends join with the same room code and each hold a sea stack out in the Channel, with a main gun, turrets and a skill tree of their own.</p>
+    ${NET.role ? `<div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.07);margin-bottom:12px"><b>${host ? 'You are hosting room ' + code : 'Room ' + code}</b><br><span class="note">${NET.stat || ''}${host ? ' ' + n + ' friend' + (n === 1 ? '' : 's') + ' connected.' + (RUN ? '' : ' Close this and start or continue your run. Friends can join at any time.') : ''}</span></div><div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn2" data-fr="leave" style="flex:1 1 auto">${host ? 'Stop hosting' : 'Leave the room'}</button><button class="btn" data-fr="x" style="flex:1 1 200px">${host ? 'Back to the game' : 'Close'}</button></div>`
+    : `<label style="font:700 13px system-ui;display:block;margin-bottom:4px">Room code</label><div style="display:flex;gap:8px;margin-bottom:10px"><input id="frCode" value="${hold != null ? hold.replace(/[^A-Za-z0-9]/g, '') : code}" maxlength="8" autocomplete="off" placeholder="e.g. DOVER7" style="flex:1;min-width:0;height:48px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;padding:0 12px;font:700 20px system-ui;letter-spacing:.08em;text-transform:uppercase"><button class="btn2" data-fr="new" style="white-space:nowrap">New code</button></div>
+    ${FRND.msg || NET.stat ? `<p class="note" style="margin:0 0 10px;color:#ffcf6a">${FRND.msg || NET.stat}</p>` : ''}
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" data-fr="host" style="flex:1 1 180px;white-space:nowrap">Host a game</button><button class="btn" data-fr="join" style="flex:1 1 180px;white-space:nowrap;background:#2f6fb0;box-shadow:0 4px 0 #1d4a78">Join a game</button></div>
+    <p class="note" style="margin:12px 0 0">Hosting: pick a code, press Host, then share the code and this page's link. Joining: type your friend's code and press Join. A helper's own saved run is never touched.</p>`}</div>`;
+}
+function frndChip() {
+  const mb = $('#mFriends'); if (mb) mb.classList.toggle('hide', !frndOk());
+  const host = NET.role === 'host', show = host && !FRND.open && GAME.state !== 'menu', n = host ? Object.keys(NET.peers).length : 0, key = show + '|' + NET.code + '|' + n; if (key === FRND.key) return; FRND.key = key;
+  if (!FRND.chip) { if (!show) return; const b = FRND.chip = document.createElement('button'); b.id = 'frChip'; b.style.cssText = 'position:fixed;left:12px;top:calc(42% - 170px);z-index:30;width:150px;padding:6px 9px;border-radius:12px;border:2px solid #9fd0ff;background:rgba(14,24,38,.88);color:#fff;font:600 12px system-ui;text-align:left;cursor:pointer'; b.addEventListener('pointerdown', v => v.stopPropagation()); b.addEventListener('click', v => { v.stopPropagation(); frndOpen(true); }); document.body.appendChild(b); }
+  FRND.chip.style.display = show ? 'block' : 'none'; if (show) FRND.chip.textContent = '👥 Room ' + NET.code + ' · ' + n + ' friend' + (n === 1 ? '' : 's');
+}
+{ const mb = $('#mFriends'); if (mb) mb.onclick = () => { try { AU.init(); AU.ui(); } catch (_) { } frndOpen(true); }; setTimeout(frndChip, 0); setInterval(frndChip, 1000); }
 
 mistReady = true; try { if (v5On()) { const q = lsGet('refort.v5in'); if (q) for (let i = 0; i < 3; i++) MIST.in[i] = q[i] === '1'; } } catch (e) { }

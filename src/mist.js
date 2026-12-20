@@ -6,7 +6,8 @@ var MIST = { n: 0, root: new THREE.Group(), st: [], view: false, fog: false, el:
 /* test mode: typing "testmode" (or opening the page with #testmode) switches on the multiplayer parts alone, with a small panel for them. Nothing else from dev mode comes with it. */
 function testOn() { try { return localStorage.getItem('refort.test') === '1'; } catch (e) { return false; } }
 var mistReady = false; /* set once this file and net.js have loaded: the game can tick once before then */
-function v5On() { return mistReady && (devSave() || testOn()); }
+function mpOn() { try { return localStorage.getItem('refort.mp') === '1'; } catch (e) { return false; } } /* set when a player opens Play with friends: the multiplayer parts switch on for them, without the test panel */
+function v5On() { return mistReady && (devSave() || testOn() || mpOn()); }
 const TESTM = { btn: null, el: null, open: false };
 function mistRe() { if (typeof devPanel === 'function') devPanel(); if (TESTM.open) testPanel(); }
 function testSet(on) {
