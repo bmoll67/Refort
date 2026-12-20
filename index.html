@@ -4354,7 +4354,7 @@ const turCost = (type, lvl) => price(TT[type].cost[lvl] * RUN.mod.turCost);
 // ---------- saved run (continue from last wave) ----------
 const RUN_KEY = 'refort.run.v1';
 function saveRun() {
-  if (!RUN || RUN.wave < 1 || RUN.hp <= 0 || RUN.left) return; /* left: walked out mid-wave to the menu, so the save from before the wave stands */
+  if (!RUN || RUN.wave < 1 || RUN.hp <= 0 || RUN.left || RUN.net) return; /* left: walked out mid-wave to the menu, so the save from before the wave stands */
   const d = { wave: RUN.wave, coins: RUN.coins, tier: RUN.tier, gunLv: RUN.gunLv, turrets: RUN.turrets.map(t => t ? { type: t.type, lvl: t.lvl, paid: t.paid, aim: t.aim } : null), cliff: (RUN.cliff || []).map(t => t ? { type: t.type, lvl: t.lvl, paid: t.paid, aim: t.aim } : null), crew: RUN.crew || {}, hp: RUN.hp, hpMax: RUN.hpMax, boom: RUN.boom, mines: RUN.mines, sunk: RUN.sunk, landed: RUN.landed, revived: RUN.revived, bossKills: RUN.bossKills, boons: RUN.boons, weapon: RUN.weapon, hero: RUN.hero || '', fb: RUN.fb || 0, nukes: RUN.nukes || 0, gulls: RUN.gulls || 0, goldKills: RUN.goldKills || 0, wildlife: RUN.wildlife || 0, mod: RUN.mod, owned: save.owned.slice(), ptsPaid: RUN.ptsPaid || 0, extra: RUN.extra || [], at: Date.now() };
   try { localStorage.setItem(RUN_KEY, JSON.stringify(d)); } catch (e) { }
 }
@@ -6173,8 +6173,8 @@ let hudT = 0;
 function updateHUD(dt) {
   if (!RUN) return; hudT -= dt; if (hudT > 0) return; hudT = .1;
   $('#hWave').textContent = 'Wave ' + RUN.wave;
-  const hunt = ((typeof JF !== 'undefined' && JF.on) || (typeof mistOn === 'function' && mistOn())) && GAME.state === 'wave', left = hunt ? GAME.spawnQ.length + boats.filter(b => !b.dead && b.state !== 'sink').length : 0;
-  $('#hTimer').innerHTML = hunt ? `${left}<small style="font-size:.45em;margin-left:.25em">left</small>` : Math.ceil(Math.max(0, GAME.waveT)); $('#hTimer').title = hunt ? 'Boats still to sink this wave' : '';
+  const hunt = ((typeof JF !== 'undefined' && JF.on) || (typeof mistOn === 'function' && mistOn())) && GAME.state === 'wave', gst = typeof netGuest === 'function' && netGuest(), left = hunt ? (gst ? NET.left | 0 : GAME.spawnQ.length + boats.filter(b => !b.dead && b.state !== 'sink').length) : 0; /* V5: a helper is told the host's count, which includes boats still to come */
+  $('#hTimer').innerHTML = gst && NET.hostState && NET.hostState !== 'wave' && NET.hostState !== 'cleared' ? '<small style="font-size:.5em">Between waves</small>' : hunt ? `${left}<small style="font-size:.45em;margin-left:.25em">left</small>` : Math.ceil(Math.max(0, GAME.waveT)); $('#hTimer').title = hunt ? 'Boats still to sink this wave' : '';
   $('#hTimer').classList.toggle('low', !hunt && GAME.waveT < 10);
   { const wr = Math.round($('#hWave').getBoundingClientRect().right); if (wr && wr !== HUD_WR) { HUD_WR = wr; document.body.style.setProperty('--wR', wr + 'px'); } } /* the timer sits just right of the wave pill */
   $('#hCoins').textContent = RUN.coins;
@@ -11132,7 +11132,7 @@ for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if ($('#bug').c
 Object.assign(window.REFORT, { openBug, bugInfo });
 
 // leaderboard snapshot, written by tools/lb_pull.py from the published Google Sheet at build time
-var LB_DATA = {"at": "20 Dec 2026, 21:50", "rows": [{"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
+var LB_DATA = {"at": "20 Dec 2026, 22:00", "rows": [{"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
 
 // ================= leaderboard =================
 // The player's name is asked once on the first screen (optional), can be set later from the HUD reminder, and the
@@ -16690,15 +16690,42 @@ function mateHud() {
 }
 function mateSunk(g) { if (!mistOn() || !(g > 0)) return; mistDefs(); for (const S of MIST.st) if (!S.down && !S.gone) RUN.gunLv.mistC[S.i] += Math.max(1, Math.round(g * (.3 + .06 * mL(S.i, 'share')))); }
 /* a point for every wave the stack is still standing at the end of, and one more on every fifth wave */
-function mateWaveEnd() { if (!mistOn()) return; for (const S of MIST.st) if (!S.down && !S.gone) { const P = mP(S.i), n = 1 + (RUN.wave % 5 === 0 ? 1 : 0); P.pts += n; P.got += n; mSave(S.i); if (typeof netPts === 'function') netPts(S.i, n); } }
+function mateWaveEnd() { if (!mistOn()) return; if (typeof NET !== 'undefined' && NET.role === 'host') for (const i in NET.peers) NET.peers[i].ready = false; /* everyone readies up again in the break */ for (const S of MIST.st) if (!S.down && !S.gone) { const P = mP(S.i), n = 1 + (RUN.wave % 5 === 0 ? 1 : 0); P.pts += n; P.got += n; mSave(S.i); if (typeof netPts === 'function') netPts(S.i, n); } }
 function mateOutMax(i) { return 1 + (mL(i, 'out2') ? 1 : 0) + (mL(i, 'out3') ? 1 : 0); }
 function mateOutCost(i) { return price(Math.round(MATE_OUT_COST[mistOuts(i)] * (1 - .15 * mL(i, 'cheap')))); }
 function mateSpent(i) { const P = mP(i); let n = 0; for (const B of MATE_T) for (const N of B[2]) n += (P.own[N[0]] | 0) * N[3]; return n; }
 /* ---- in the host's Quartermaster: one line per helper, with the doors to their own shop and tree ---- */
+/* ---- the helper's own screens: a ready-up splash on joining and at every break, and a small bar to get back to it ---- */
+var MLOB = { el: null, bar: null, ready: false, open: false };
+function mateLobby(open) {
+  const gst = typeof netGuest === 'function' && netGuest() && NET.seat >= 0 && RUN; if (!gst) open = false; MLOB.open = !!open;
+  if (!MLOB.el) { if (!open) { mateBar(); return; } const e = MLOB.el = document.createElement('div'); e.id = 'mateLob'; e.style.cssText = 'position:fixed;inset:0;z-index:71;background:rgba(6,10,18,.86);display:none;align-items:center;justify-content:center;padding:12px'; for (const k of ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'wheel']) e.addEventListener(k, v => v.stopPropagation());
+    e.addEventListener('click', v => { v.stopPropagation(); const b = v.target.closest('[data-lb]'); if (!b || b.disabled) return; const a = b.dataset.lb; try { AU.init(); AU.ui(); } catch (_) { }
+      if (a.indexOf('w:') === 0) { const k = a.slice(2); MATE.i = NET.seat; mateDo('wpn:' + k); if (WP[k] && mateWOk(NET.seat, k)) { mateW(NET.seat); RUN.gunLv.mistW[NET.seat] = k; } mateLobby(true); }
+      else if (a === 'qm' || a === 'tr') { MLOB.open = false; e.style.display = 'none'; mateOpen(NET.seat, a); mateBar(); }
+      else if (a === 'go') { MLOB.ready = true; netSend('ready', { r: 1 }, NET.host); mateLobby(false); bannerText('Ready', 'Click the sea to take the gun. Esc frees the mouse.'); }
+      else if (a === 'leave') { netClose(); } });
+    document.body.appendChild(e); }
+  const e = MLOB.el; e.style.display = open ? 'flex' : 'none'; mateBar(); if (!open) return; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { }
+  const i = NET.seat, c = '#' + MIST_COL[i].toString(16).padStart(6, '0'), cur = mateW(i), P = mP(i), brk = NET.hostState && NET.hostState !== 'wave' && NET.hostState !== 'cleared';
+  e.innerHTML = `<div style="width:min(560px,96vw);max-height:94vh;overflow:auto;box-sizing:border-box;background:#101a28;border:2px solid ${c};border-radius:16px;padding:18px 20px;color:#fff;font:500 15px system-ui;text-align:left">
+    <div style="font:700 12px system-ui;letter-spacing:.08em;text-transform:uppercase;color:${c}">Friends in the mist · game ${NET.code}</div>
+    <h2 style="margin:4px 0 6px">You are ${MIST_NAME[i].split(' · ')[0]}</h2>
+    <p class="note" style="margin:0 0 12px">You hold a sea stack out in the Channel. Sink boats before they reach the host's fort. ${brk ? 'The host is between waves, so this is the time to shop.' : 'Wave ' + (RUN.wave || 1) + ' is under way.'}</p>
+    <div style="font:700 13px system-ui;margin-bottom:6px">Choose your main gun</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${Object.keys(WP).map(k => { const ok = mateWOk(i, k), on = k === cur; return `<button data-lb="w:${k}" ${ok ? '' : 'disabled'} style="text-align:left;padding:9px 11px;border-radius:10px;cursor:${ok ? 'pointer' : 'default'};color:#fff;font:600 14px system-ui;background:${on ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.06)'};border:2px solid ${on ? c : 'rgba(255,255,255,.18)'};opacity:${ok ? 1 : .45}">${WP[k].name}<br><small style="font-weight:500;opacity:.8">${on ? 'Selected' : ok ? 'Tap to take it' : 'Locked: Royal armoury skill'}</small></button>`; }).join('')}</div>
+    <p class="note" style="margin:10px 0 12px">Purse: <b>${fmtCoin((RUN.gunLv.mistC && RUN.gunLv.mistC[i]) | 0)}</b> coins · Skill points: <b>${P.pts}</b>. Your skills are saved on your own device.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" data-lb="go" style="flex:1 1 200px;white-space:nowrap">${MLOB.ready ? 'Back to the gun' : 'Ready'}</button><button class="btn2" data-lb="qm" style="flex:1 1 auto;white-space:nowrap">My Quartermaster</button><button class="btn2" data-lb="tr" style="flex:1 1 auto;white-space:nowrap">My skill tree</button><button class="btn2" data-lb="leave" style="flex:1 1 auto;white-space:nowrap">Leave game</button></div></div>`;
+}
+function mateBar() {
+  const gst = typeof netGuest === 'function' && netGuest() && NET.seat >= 0 && !!RUN, show = gst && !MLOB.open;
+  if (!MLOB.bar) { if (!show) return; const b = MLOB.bar = document.createElement('button'); b.id = 'mateBarB'; b.style.cssText = 'position:fixed;left:12px;top:calc(42% - 170px);z-index:30;width:150px;padding:6px 9px;border-radius:12px;border:2px solid #9fd0ff;background:rgba(14,24,38,.88);color:#fff;font:600 12px system-ui;text-align:left;cursor:pointer'; b.addEventListener('pointerdown', v => v.stopPropagation()); b.addEventListener('click', v => { v.stopPropagation(); mateLobby(true); }); document.body.appendChild(b); }
+  MLOB.bar.style.display = show ? 'block' : 'none'; if (show) { MLOB.bar.style.borderColor = '#' + MIST_COL[NET.seat].toString(16).padStart(6, '0'); MLOB.bar.textContent = MLOB.ready ? '🛡️ Gun, shop and skills' : '🛡️ Ready up'; }
+}
 function mistShop() {
   if (!mistOn()) return ''; const D = mistDefs(); let h = `<h3>Sea stacks <span class="hst">(V5 prototype: each friend runs their own stack, with their own purse and skill tree)</span></h3>`;
   for (let i = 0; i < 3; i++) { if (!MIST.in[i]) continue; const c = '#' + MIST_COL[i].toString(16).padStart(6, '0'), n = D[i].filter((d, k) => d && k < 3 + mistOuts(i)).length;
-    h += `<div class="row"><div><b><span style="color:${c}">●</span> ${MIST_NAME[i].split(' · ')[0]}</b><small>${n} of ${3 + mistOuts(i)} gun pits filled · ${mistOuts(i)} outcropping${mistOuts(i) === 1 ? '' : 's'} · purse ${fmtCoin(RUN.gunLv.mistC[i])} coins · ${mP(i).pts} point${mP(i).pts === 1 ? '' : 's'} to spend</small></div><div class="bx" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="buy" data-a="mqm${i}">${mateMine(i) ? 'Quartermaster' : 'View shop'}</button><button class="buy" data-a="mtr${i}">${mateMine(i) ? 'Skill tree' : 'View skills'}</button></div></div>`; }
+    h += `<div class="row"><div><b><span style="color:${c}">●</span> ${MIST_NAME[i].split(' · ')[0]}</b><small>${n} of ${3 + mistOuts(i)} gun pits filled · ${mistOuts(i)} outcropping${mistOuts(i) === 1 ? '' : 's'} · purse ${fmtCoin(RUN.gunLv.mistC[i])} coins · ${mP(i).pts} point${mP(i).pts === 1 ? '' : 's'} to spend${typeof netRemote === 'function' && netRemote(i) ? (NET.peers[i].ready ? ' · <b style="color:#8fe08f">ready</b>' : ' · <b style="color:#ffcf6a">not ready yet</b>') : ''}</small></div><div class="bx" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="buy" data-a="mqm${i}">${mateMine(i) ? 'Quartermaster' : 'View shop'}</button><button class="buy" data-a="mtr${i}">${mateMine(i) ? 'Skill tree' : 'View skills'}</button></div></div>`; }
   return h;
 }
 function mistAct(a) { const m = a.match(/^m(qm|tr)(\d)$/); if (!m || !mistOn()) return false; mateOpen(+m[2], m[1]); return true; }
@@ -16837,7 +16864,7 @@ function netOpen(role, code, kind) {
 function netClose() {
   if (NET.t) { netSend('bye', {}); try { NET.t.close(); } catch (e) { } }
   if (NET.role === 'host') for (const i in NET.peers) mistJoin(+i, false);
-  if (NET.role === 'guest') { for (const b of NET.map.values()) b.remove(); NET.map.clear(); if (typeof DAY !== 'undefined') DAY.hold = null; MATE.seat = -1; MATE.p.length = 0; for (let i = 0; i < 3; i++) MIST.in[i] = false; if (RUN) mistPlace(); }
+  if (NET.role === 'guest') { for (const b of NET.map.values()) b.remove(); NET.map.clear(); if (typeof DAY !== 'undefined') DAY.hold = null; MATE.seat = -1; MATE.cam = false; MATE.p.length = 0; for (let i = 0; i < 3; i++) MIST.in[i] = false; if (RUN) mistPlace(); mateLobby(false); if (typeof mateClose === 'function' && MATE.el) MATE.el.style.display = 'none'; if (RUN && RUN.net) { RUN.left = true; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { } openMenu(); } }
   NET.t = null; NET.role = ''; NET.peers = {}; NET.seat = -1; NET.stat = '';
 }
 /* ---- hosting ---- */
@@ -16851,6 +16878,7 @@ function netHostMsg(m) {
   if (m.k === 'aim') P.aim = d;
   else if (m.k === 'prof') { MATE.p[seat] = netProf(d.prof); if (RUN && mistOn()) { const ys = {}; mistPlace(); } }
   else if (m.k === 'act' && typeof d.a === 'string' && RUN && mistOn()) { const s0 = MATE.seat, i0 = MATE.i; MATE.seat = seat; MATE.i = seat; NET.quiet = true; try { mateDo(d.a); } finally { NET.quiet = false; MATE.seat = s0; MATE.i = i0; } }
+  else if (m.k === 'ready') { const was = P.ready; P.ready = !!d.r; if (P.ready && !was) { bannerText(MIST_NAME[seat].split(' · ')[0] + ' is ready', RUN ? WP[mateW(seat)].name + ' loaded on their stack' : ''); if (RUN && GAME.state === 'shop') renderShop(); } }
   else if (m.k === 'bye') { delete NET.peers[seat]; mistJoin(seat, false); }
 }
 function netProf(p) { const o = { pts: 0, got: 0, own: {} }; if (p && typeof p === 'object') { o.pts = p.pts | 0; o.got = p.got | 0; if (typeof p.w === 'string') o.w = p.w; for (const B of MATE_T) for (const N of B[2]) { const v = p.own && p.own[N[0]] | 0; if (v > 0) o.own[N[0]] = Math.min(N[2], v); } } return o; } /* never trust what arrives: only known skills, never above their limits */
@@ -16871,7 +16899,7 @@ function netJoin(code, kind) {
 function netGuestMsg(m) {
   const d = m.d || {};
   if (m.k === 'welcome' && NET.seat < 0) { NET.seat = d.seat | 0; NET.host = m.f; NET.last = netNow(); MATE.p[NET.seat] = NET.me; MATE.seat = NET.seat; netStat('Joined game ' + NET.code + ' as ' + MIST_NAME[NET.seat].split(' · ')[0]);
-    if (!RUN) newRun(); GAME.state = 'wave'; GAME.spawnQ.length = 0; show(null); for (const b of boats) b.remove(); boats.length = 0; NET.map.clear(); bannerText('You are ' + MIST_NAME[NET.seat].split(' · ')[0], 'Your sea stack is rising. Hold the line out here.'); return; }
+    newRun(); RUN.net = true; /* a helper's game is a stand-in for the host's: it is never saved over their own run */ $('#hud').classList.remove('hide'); GAME.state = 'wave'; GAME.spawnQ.length = 0; show(null); for (const b of boats) b.remove(); boats.length = 0; NET.map.clear(); bannerText('You are ' + MIST_NAME[NET.seat].split(' · ')[0], 'Your sea stack is rising. Hold the line out here.'); mateLobby(true); return; }
   if (m.k === 'full') { NET.stat = 'That game is full'; netClose(); NET.stat = 'That game is full'; return; }
   if (m.f !== NET.host || NET.seat < 0) return; NET.last = netNow();
   if (m.k === 'snap') netApply(d);
@@ -16884,6 +16912,9 @@ function netApply(s) {
   const g = RUN.gunLv; mistDefs(); let re = false; for (let i = 0; i < 3; i++) if (!!s.in[i] !== !!MIST.in[i]) { MIST.in[i] = !!s.in[i]; re = true; }
   if (s.m) { const key = JSON.stringify([s.m.d, s.m.o, s.m.w, s.lv]); if (key !== NET.mKey) { NET.mKey = key; g.mist = s.m.d; g.mistO = s.m.o; g.mistW = s.m.w; for (const i in s.lv) if (+i !== NET.seat) MATE.p[+i] = netProf({ own: s.lv[i] }); re = true; } g.mistC = s.m.c; g.mistG = s.m.g; }
   if (re) mistPlace();
+  { const c = (g.mistC && g.mistC[NET.seat]) | 0; if (RUN.coins !== c) { RUN.coins = c; const hc = $('#hCoins'); if (hc) hc.textContent = c; } } /* the coin counter shows the helper's own purse */
+  if (s.s === 'shop' && NET.wasState && NET.wasState !== 'shop') { MLOB.ready = false; mateLobby(true); }
+  { const lk = [s.w, RUN.coins, s.s === 'wave' || s.s === 'cleared'].join(); if (MLOB.open && lk !== NET.lKey) { NET.lKey = lk; NET.hostState = s.s; mateLobby(true); } } /* a new break between waves: ready up again */
   { const pk = JSON.stringify(s.m ? [s.m.c, s.m.g] : 0); if ((re || pk !== NET.pKey) && MATE.el && MATE.el.style.display === 'flex') mateOpen(MATE.i); NET.pKey = pk; }
   if (s.s === 'over' && NET.wasState !== 'over') bannerText('The fort has fallen', 'The host\'s run is over'); NET.wasState = s.s;
   for (const q of s.st) { const S = mSt(q[0]); if (S) { S.hp = q[1]; S.max = q[2] || 1; S.down = !!q[3]; } }

@@ -316,15 +316,42 @@ function mateHud() {
 }
 function mateSunk(g) { if (!mistOn() || !(g > 0)) return; mistDefs(); for (const S of MIST.st) if (!S.down && !S.gone) RUN.gunLv.mistC[S.i] += Math.max(1, Math.round(g * (.3 + .06 * mL(S.i, 'share')))); }
 /* a point for every wave the stack is still standing at the end of, and one more on every fifth wave */
-function mateWaveEnd() { if (!mistOn()) return; for (const S of MIST.st) if (!S.down && !S.gone) { const P = mP(S.i), n = 1 + (RUN.wave % 5 === 0 ? 1 : 0); P.pts += n; P.got += n; mSave(S.i); if (typeof netPts === 'function') netPts(S.i, n); } }
+function mateWaveEnd() { if (!mistOn()) return; if (typeof NET !== 'undefined' && NET.role === 'host') for (const i in NET.peers) NET.peers[i].ready = false; /* everyone readies up again in the break */ for (const S of MIST.st) if (!S.down && !S.gone) { const P = mP(S.i), n = 1 + (RUN.wave % 5 === 0 ? 1 : 0); P.pts += n; P.got += n; mSave(S.i); if (typeof netPts === 'function') netPts(S.i, n); } }
 function mateOutMax(i) { return 1 + (mL(i, 'out2') ? 1 : 0) + (mL(i, 'out3') ? 1 : 0); }
 function mateOutCost(i) { return price(Math.round(MATE_OUT_COST[mistOuts(i)] * (1 - .15 * mL(i, 'cheap')))); }
 function mateSpent(i) { const P = mP(i); let n = 0; for (const B of MATE_T) for (const N of B[2]) n += (P.own[N[0]] | 0) * N[3]; return n; }
 /* ---- in the host's Quartermaster: one line per helper, with the doors to their own shop and tree ---- */
+/* ---- the helper's own screens: a ready-up splash on joining and at every break, and a small bar to get back to it ---- */
+var MLOB = { el: null, bar: null, ready: false, open: false };
+function mateLobby(open) {
+  const gst = typeof netGuest === 'function' && netGuest() && NET.seat >= 0 && RUN; if (!gst) open = false; MLOB.open = !!open;
+  if (!MLOB.el) { if (!open) { mateBar(); return; } const e = MLOB.el = document.createElement('div'); e.id = 'mateLob'; e.style.cssText = 'position:fixed;inset:0;z-index:71;background:rgba(6,10,18,.86);display:none;align-items:center;justify-content:center;padding:12px'; for (const k of ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'wheel']) e.addEventListener(k, v => v.stopPropagation());
+    e.addEventListener('click', v => { v.stopPropagation(); const b = v.target.closest('[data-lb]'); if (!b || b.disabled) return; const a = b.dataset.lb; try { AU.init(); AU.ui(); } catch (_) { }
+      if (a.indexOf('w:') === 0) { const k = a.slice(2); MATE.i = NET.seat; mateDo('wpn:' + k); if (WP[k] && mateWOk(NET.seat, k)) { mateW(NET.seat); RUN.gunLv.mistW[NET.seat] = k; } mateLobby(true); }
+      else if (a === 'qm' || a === 'tr') { MLOB.open = false; e.style.display = 'none'; mateOpen(NET.seat, a); mateBar(); }
+      else if (a === 'go') { MLOB.ready = true; netSend('ready', { r: 1 }, NET.host); mateLobby(false); bannerText('Ready', 'Click the sea to take the gun. Esc frees the mouse.'); }
+      else if (a === 'leave') { netClose(); } });
+    document.body.appendChild(e); }
+  const e = MLOB.el; e.style.display = open ? 'flex' : 'none'; mateBar(); if (!open) return; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { }
+  const i = NET.seat, c = '#' + MIST_COL[i].toString(16).padStart(6, '0'), cur = mateW(i), P = mP(i), brk = NET.hostState && NET.hostState !== 'wave' && NET.hostState !== 'cleared';
+  e.innerHTML = `<div style="width:min(560px,96vw);max-height:94vh;overflow:auto;box-sizing:border-box;background:#101a28;border:2px solid ${c};border-radius:16px;padding:18px 20px;color:#fff;font:500 15px system-ui;text-align:left">
+    <div style="font:700 12px system-ui;letter-spacing:.08em;text-transform:uppercase;color:${c}">Friends in the mist · game ${NET.code}</div>
+    <h2 style="margin:4px 0 6px">You are ${MIST_NAME[i].split(' · ')[0]}</h2>
+    <p class="note" style="margin:0 0 12px">You hold a sea stack out in the Channel. Sink boats before they reach the host's fort. ${brk ? 'The host is between waves, so this is the time to shop.' : 'Wave ' + (RUN.wave || 1) + ' is under way.'}</p>
+    <div style="font:700 13px system-ui;margin-bottom:6px">Choose your main gun</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${Object.keys(WP).map(k => { const ok = mateWOk(i, k), on = k === cur; return `<button data-lb="w:${k}" ${ok ? '' : 'disabled'} style="text-align:left;padding:9px 11px;border-radius:10px;cursor:${ok ? 'pointer' : 'default'};color:#fff;font:600 14px system-ui;background:${on ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.06)'};border:2px solid ${on ? c : 'rgba(255,255,255,.18)'};opacity:${ok ? 1 : .45}">${WP[k].name}<br><small style="font-weight:500;opacity:.8">${on ? 'Selected' : ok ? 'Tap to take it' : 'Locked: Royal armoury skill'}</small></button>`; }).join('')}</div>
+    <p class="note" style="margin:10px 0 12px">Purse: <b>${fmtCoin((RUN.gunLv.mistC && RUN.gunLv.mistC[i]) | 0)}</b> coins · Skill points: <b>${P.pts}</b>. Your skills are saved on your own device.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" data-lb="go" style="flex:1 1 200px;white-space:nowrap">${MLOB.ready ? 'Back to the gun' : 'Ready'}</button><button class="btn2" data-lb="qm" style="flex:1 1 auto;white-space:nowrap">My Quartermaster</button><button class="btn2" data-lb="tr" style="flex:1 1 auto;white-space:nowrap">My skill tree</button><button class="btn2" data-lb="leave" style="flex:1 1 auto;white-space:nowrap">Leave game</button></div></div>`;
+}
+function mateBar() {
+  const gst = typeof netGuest === 'function' && netGuest() && NET.seat >= 0 && !!RUN, show = gst && !MLOB.open;
+  if (!MLOB.bar) { if (!show) return; const b = MLOB.bar = document.createElement('button'); b.id = 'mateBarB'; b.style.cssText = 'position:fixed;left:12px;top:calc(42% - 170px);z-index:30;width:150px;padding:6px 9px;border-radius:12px;border:2px solid #9fd0ff;background:rgba(14,24,38,.88);color:#fff;font:600 12px system-ui;text-align:left;cursor:pointer'; b.addEventListener('pointerdown', v => v.stopPropagation()); b.addEventListener('click', v => { v.stopPropagation(); mateLobby(true); }); document.body.appendChild(b); }
+  MLOB.bar.style.display = show ? 'block' : 'none'; if (show) { MLOB.bar.style.borderColor = '#' + MIST_COL[NET.seat].toString(16).padStart(6, '0'); MLOB.bar.textContent = MLOB.ready ? '🛡️ Gun, shop and skills' : '🛡️ Ready up'; }
+}
 function mistShop() {
   if (!mistOn()) return ''; const D = mistDefs(); let h = `<h3>Sea stacks <span class="hst">(V5 prototype: each friend runs their own stack, with their own purse and skill tree)</span></h3>`;
   for (let i = 0; i < 3; i++) { if (!MIST.in[i]) continue; const c = '#' + MIST_COL[i].toString(16).padStart(6, '0'), n = D[i].filter((d, k) => d && k < 3 + mistOuts(i)).length;
-    h += `<div class="row"><div><b><span style="color:${c}">●</span> ${MIST_NAME[i].split(' · ')[0]}</b><small>${n} of ${3 + mistOuts(i)} gun pits filled · ${mistOuts(i)} outcropping${mistOuts(i) === 1 ? '' : 's'} · purse ${fmtCoin(RUN.gunLv.mistC[i])} coins · ${mP(i).pts} point${mP(i).pts === 1 ? '' : 's'} to spend</small></div><div class="bx" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="buy" data-a="mqm${i}">${mateMine(i) ? 'Quartermaster' : 'View shop'}</button><button class="buy" data-a="mtr${i}">${mateMine(i) ? 'Skill tree' : 'View skills'}</button></div></div>`; }
+    h += `<div class="row"><div><b><span style="color:${c}">●</span> ${MIST_NAME[i].split(' · ')[0]}</b><small>${n} of ${3 + mistOuts(i)} gun pits filled · ${mistOuts(i)} outcropping${mistOuts(i) === 1 ? '' : 's'} · purse ${fmtCoin(RUN.gunLv.mistC[i])} coins · ${mP(i).pts} point${mP(i).pts === 1 ? '' : 's'} to spend${typeof netRemote === 'function' && netRemote(i) ? (NET.peers[i].ready ? ' · <b style="color:#8fe08f">ready</b>' : ' · <b style="color:#ffcf6a">not ready yet</b>') : ''}</small></div><div class="bx" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="buy" data-a="mqm${i}">${mateMine(i) ? 'Quartermaster' : 'View shop'}</button><button class="buy" data-a="mtr${i}">${mateMine(i) ? 'Skill tree' : 'View skills'}</button></div></div>`; }
   return h;
 }
 function mistAct(a) { const m = a.match(/^m(qm|tr)(\d)$/); if (!m || !mistOn()) return false; mateOpen(+m[2], m[1]); return true; }

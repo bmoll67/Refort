@@ -43,7 +43,7 @@ function netOpen(role, code, kind) {
 function netClose() {
   if (NET.t) { netSend('bye', {}); try { NET.t.close(); } catch (e) { } }
   if (NET.role === 'host') for (const i in NET.peers) mistJoin(+i, false);
-  if (NET.role === 'guest') { for (const b of NET.map.values()) b.remove(); NET.map.clear(); if (typeof DAY !== 'undefined') DAY.hold = null; MATE.seat = -1; MATE.p.length = 0; for (let i = 0; i < 3; i++) MIST.in[i] = false; if (RUN) mistPlace(); }
+  if (NET.role === 'guest') { for (const b of NET.map.values()) b.remove(); NET.map.clear(); if (typeof DAY !== 'undefined') DAY.hold = null; MATE.seat = -1; MATE.cam = false; MATE.p.length = 0; for (let i = 0; i < 3; i++) MIST.in[i] = false; if (RUN) mistPlace(); mateLobby(false); if (typeof mateClose === 'function' && MATE.el) MATE.el.style.display = 'none'; if (RUN && RUN.net) { RUN.left = true; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { } openMenu(); } }
   NET.t = null; NET.role = ''; NET.peers = {}; NET.seat = -1; NET.stat = '';
 }
 /* ---- hosting ---- */
@@ -57,6 +57,7 @@ function netHostMsg(m) {
   if (m.k === 'aim') P.aim = d;
   else if (m.k === 'prof') { MATE.p[seat] = netProf(d.prof); if (RUN && mistOn()) { const ys = {}; mistPlace(); } }
   else if (m.k === 'act' && typeof d.a === 'string' && RUN && mistOn()) { const s0 = MATE.seat, i0 = MATE.i; MATE.seat = seat; MATE.i = seat; NET.quiet = true; try { mateDo(d.a); } finally { NET.quiet = false; MATE.seat = s0; MATE.i = i0; } }
+  else if (m.k === 'ready') { const was = P.ready; P.ready = !!d.r; if (P.ready && !was) { bannerText(MIST_NAME[seat].split(' · ')[0] + ' is ready', RUN ? WP[mateW(seat)].name + ' loaded on their stack' : ''); if (RUN && GAME.state === 'shop') renderShop(); } }
   else if (m.k === 'bye') { delete NET.peers[seat]; mistJoin(seat, false); }
 }
 function netProf(p) { const o = { pts: 0, got: 0, own: {} }; if (p && typeof p === 'object') { o.pts = p.pts | 0; o.got = p.got | 0; if (typeof p.w === 'string') o.w = p.w; for (const B of MATE_T) for (const N of B[2]) { const v = p.own && p.own[N[0]] | 0; if (v > 0) o.own[N[0]] = Math.min(N[2], v); } } return o; } /* never trust what arrives: only known skills, never above their limits */
@@ -77,7 +78,7 @@ function netJoin(code, kind) {
 function netGuestMsg(m) {
   const d = m.d || {};
   if (m.k === 'welcome' && NET.seat < 0) { NET.seat = d.seat | 0; NET.host = m.f; NET.last = netNow(); MATE.p[NET.seat] = NET.me; MATE.seat = NET.seat; netStat('Joined game ' + NET.code + ' as ' + MIST_NAME[NET.seat].split(' · ')[0]);
-    if (!RUN) newRun(); GAME.state = 'wave'; GAME.spawnQ.length = 0; show(null); for (const b of boats) b.remove(); boats.length = 0; NET.map.clear(); bannerText('You are ' + MIST_NAME[NET.seat].split(' · ')[0], 'Your sea stack is rising. Hold the line out here.'); return; }
+    newRun(); RUN.net = true; /* a helper's game is a stand-in for the host's: it is never saved over their own run */ $('#hud').classList.remove('hide'); GAME.state = 'wave'; GAME.spawnQ.length = 0; show(null); for (const b of boats) b.remove(); boats.length = 0; NET.map.clear(); bannerText('You are ' + MIST_NAME[NET.seat].split(' · ')[0], 'Your sea stack is rising. Hold the line out here.'); mateLobby(true); return; }
   if (m.k === 'full') { NET.stat = 'That game is full'; netClose(); NET.stat = 'That game is full'; return; }
   if (m.f !== NET.host || NET.seat < 0) return; NET.last = netNow();
   if (m.k === 'snap') netApply(d);
@@ -90,6 +91,9 @@ function netApply(s) {
   const g = RUN.gunLv; mistDefs(); let re = false; for (let i = 0; i < 3; i++) if (!!s.in[i] !== !!MIST.in[i]) { MIST.in[i] = !!s.in[i]; re = true; }
   if (s.m) { const key = JSON.stringify([s.m.d, s.m.o, s.m.w, s.lv]); if (key !== NET.mKey) { NET.mKey = key; g.mist = s.m.d; g.mistO = s.m.o; g.mistW = s.m.w; for (const i in s.lv) if (+i !== NET.seat) MATE.p[+i] = netProf({ own: s.lv[i] }); re = true; } g.mistC = s.m.c; g.mistG = s.m.g; }
   if (re) mistPlace();
+  { const c = (g.mistC && g.mistC[NET.seat]) | 0; if (RUN.coins !== c) { RUN.coins = c; const hc = $('#hCoins'); if (hc) hc.textContent = c; } } /* the coin counter shows the helper's own purse */
+  if (s.s === 'shop' && NET.wasState && NET.wasState !== 'shop') { MLOB.ready = false; mateLobby(true); }
+  { const lk = [s.w, RUN.coins, s.s === 'wave' || s.s === 'cleared'].join(); if (MLOB.open && lk !== NET.lKey) { NET.lKey = lk; NET.hostState = s.s; mateLobby(true); } } /* a new break between waves: ready up again */
   { const pk = JSON.stringify(s.m ? [s.m.c, s.m.g] : 0); if ((re || pk !== NET.pKey) && MATE.el && MATE.el.style.display === 'flex') mateOpen(MATE.i); NET.pKey = pk; }
   if (s.s === 'over' && NET.wasState !== 'over') bannerText('The fort has fallen', 'The host\'s run is over'); NET.wasState = s.s;
   for (const q of s.st) { const S = mSt(q[0]); if (S) { S.hp = q[1]; S.max = q[2] || 1; S.down = !!q[3]; } }

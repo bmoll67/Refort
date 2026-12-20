@@ -385,7 +385,7 @@ const turCost = (type, lvl) => price(TT[type].cost[lvl] * RUN.mod.turCost);
 // ---------- saved run (continue from last wave) ----------
 const RUN_KEY = 'refort.run.v1';
 function saveRun() {
-  if (!RUN || RUN.wave < 1 || RUN.hp <= 0 || RUN.left) return; /* left: walked out mid-wave to the menu, so the save from before the wave stands */
+  if (!RUN || RUN.wave < 1 || RUN.hp <= 0 || RUN.left || RUN.net) return; /* left: walked out mid-wave to the menu, so the save from before the wave stands */
   const d = { wave: RUN.wave, coins: RUN.coins, tier: RUN.tier, gunLv: RUN.gunLv, turrets: RUN.turrets.map(t => t ? { type: t.type, lvl: t.lvl, paid: t.paid, aim: t.aim } : null), cliff: (RUN.cliff || []).map(t => t ? { type: t.type, lvl: t.lvl, paid: t.paid, aim: t.aim } : null), crew: RUN.crew || {}, hp: RUN.hp, hpMax: RUN.hpMax, boom: RUN.boom, mines: RUN.mines, sunk: RUN.sunk, landed: RUN.landed, revived: RUN.revived, bossKills: RUN.bossKills, boons: RUN.boons, weapon: RUN.weapon, hero: RUN.hero || '', fb: RUN.fb || 0, nukes: RUN.nukes || 0, gulls: RUN.gulls || 0, goldKills: RUN.goldKills || 0, wildlife: RUN.wildlife || 0, mod: RUN.mod, owned: save.owned.slice(), ptsPaid: RUN.ptsPaid || 0, extra: RUN.extra || [], at: Date.now() };
   try { localStorage.setItem(RUN_KEY, JSON.stringify(d)); } catch (e) { }
 }
@@ -2204,8 +2204,8 @@ let hudT = 0;
 function updateHUD(dt) {
   if (!RUN) return; hudT -= dt; if (hudT > 0) return; hudT = .1;
   $('#hWave').textContent = 'Wave ' + RUN.wave;
-  const hunt = ((typeof JF !== 'undefined' && JF.on) || (typeof mistOn === 'function' && mistOn())) && GAME.state === 'wave', left = hunt ? GAME.spawnQ.length + boats.filter(b => !b.dead && b.state !== 'sink').length : 0;
-  $('#hTimer').innerHTML = hunt ? `${left}<small style="font-size:.45em;margin-left:.25em">left</small>` : Math.ceil(Math.max(0, GAME.waveT)); $('#hTimer').title = hunt ? 'Boats still to sink this wave' : '';
+  const hunt = ((typeof JF !== 'undefined' && JF.on) || (typeof mistOn === 'function' && mistOn())) && GAME.state === 'wave', gst = typeof netGuest === 'function' && netGuest(), left = hunt ? (gst ? NET.left | 0 : GAME.spawnQ.length + boats.filter(b => !b.dead && b.state !== 'sink').length) : 0; /* V5: a helper is told the host's count, which includes boats still to come */
+  $('#hTimer').innerHTML = gst && NET.hostState && NET.hostState !== 'wave' && NET.hostState !== 'cleared' ? '<small style="font-size:.5em">Between waves</small>' : hunt ? `${left}<small style="font-size:.45em;margin-left:.25em">left</small>` : Math.ceil(Math.max(0, GAME.waveT)); $('#hTimer').title = hunt ? 'Boats still to sink this wave' : '';
   $('#hTimer').classList.toggle('low', !hunt && GAME.waveT < 10);
   { const wr = Math.round($('#hWave').getBoundingClientRect().right); if (wr && wr !== HUD_WR) { HUD_WR = wr; document.body.style.setProperty('--wR', wr + 'px'); } } /* the timer sits just right of the wave pill */
   $('#hCoins').textContent = RUN.coins;
