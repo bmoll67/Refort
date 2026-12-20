@@ -5,7 +5,7 @@
 var WX = { k: null, t: 0, dur: 0, a: 0, mode: 'auto', w: -1, at: 0, done: false, rain: null, spout: null, zap: 0, flash: 0, fogK: 0 };
 try { WX.mode = localStorage.getItem('refort.v4wx') === 'off' ? 'off' : 'auto'; } catch (e) { }
 const WX_EV = {
-  fog: { n: 'Sea fog', i: '🌫️', good: false, d: 'Turrets see only 60% as far', dur: 20, range: .6, fog: 1 },
+  fog: { n: 'Sea fog', i: '🌫️', good: false, d: 'Turrets can only see as far as you can', dur: 20, fog: 1 },
   blizzard: { n: 'Blizzard', i: '🌨️', good: false, d: 'Turret range down 30% · boats 10% slower', dur: 20, range: .7, speed: .9, fog: .75, dark: .25 },
   tailwind: { n: 'Following wind', i: '💨', good: false, d: 'Boats run 25% faster', dur: 18, speed: 1.25 },
   heat: { n: 'Heatwave', i: '🔥', good: true, d: 'Engines overheat and catch fire', dur: 20 },
@@ -17,6 +17,8 @@ const WX_SEASON = { spring: ['spout', 'fog', 'storm'], summer: ['heat', 'tailwin
 const wxE = () => WX.k ? WX_EV[WX.k] : null;
 const wxBadK = () => 1 - Math.min(.7, (RUN && RUN.mod.wxBad) || 0), wxGoodK = () => 1 + ((RUN && RUN.mod.wxGood) || 0);
 function wxRange() { const E = wxE(); return E && E.range ? lerp(1, E.range, WX.a * wxBadK()) : 1; }
+/* in fog a turret can only pick out boats the player could see: this is how far from the turret that is, or Infinity in clear air */
+function wxSight() { const k = (WX.fogK || 0) * wxBadK(); return k > .03 ? lerp(380, 120, Math.min(1, k)) : Infinity; }
 function wxSpeed(b) { const E = wxE(); return (E && E.speed ? lerp(1, E.speed, WX.a * (E.speed > 1 ? wxBadK() : 1)) : 1) * (typeof DROPS !== 'undefined' && DROPS && DROPS.anchorT > 0 ? .04 : 1); } // and the golden anchor (V4 drops)
 function wxStart(k) {
   if (!WX_EV[k]) return; wxStop(true); const E = WX_EV[k]; WX.k = k; WX.t = 0; WX.dur = E.dur; WX.a = 0; WX.zap = 1.2;
@@ -119,4 +121,4 @@ function wxDevWire(e) {
     if (GAME.state === 'paused' && typeof togglePause === 'function') togglePause();
     if (GAME.state !== 'wave') { bannerText('Start a wave first', 'Weather events only run during a wave'); return; } wxStart(k); });
 }
-Object.assign(window.REFORT, { wxTick, WX, WX_EV, WX_SEASON, wxStart, wxStop, wxRange, wxSpeed });
+Object.assign(window.REFORT, { wxTick, WX, WX_EV, WX_SEASON, wxStart, wxStop, wxRange, wxSpeed, wxSight });

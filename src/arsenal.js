@@ -122,9 +122,10 @@ function teslaFire(t, m, b, dmg, crit) {
   const top = m.muzzles[0].getWorldPosition(new THREE.Vector3()), hit = new Set(), ice = new Set(); let from = top, d = dmg * RUN.mod.teslaDmg * (crit ? 2 : 1);
   /* V4: lightning bounces off icebergs. An arc that meets one on its way strikes the ice instead, then jumps on: to a boat close by,
      or across to the next iceberg and on from there. The ice takes no harm and the bounce costs the arc nothing. */
+  const sight = typeof wxSight === 'function' && v4On() ? wxSight() : Infinity;
   const bergs = typeof SEASON !== 'undefined' && SEASON && SEASON.bergs && SEASON.bergs.length ? SEASON.bergs : null;
   const next = (x, z, boatR, iceR) => {
-    let nb = null, bd = boatR; for (const o of boats) { if (hit.has(o) || (o.state !== 'go' && o.state !== 'retreat')) continue; const dd = Math.hypot(o.x - x, o.z - z); if (dd < bd) { bd = dd; nb = o; } }
+    let nb = null, bd = boatR; for (const o of boats) { if (hit.has(o) || (o.state !== 'go' && o.state !== 'retreat')) continue; if (sight < 1e9 && Math.hypot(o.x - top.x, o.z - top.z) > sight) continue; /* no jumping on to boats lost in the fog */ const dd = Math.hypot(o.x - x, o.z - z); if (dd < bd) { bd = dd; nb = o; } }
     if (nb) { const g = bergs && bergLine(from.x, from.y, from.z, nb.x, 1.2, nb.z); return g && !ice.has(g) ? { g } : { b: nb }; } // an iceberg in the way catches the arc first
     if (!bergs) return null; let ng = null, gd = iceR; for (const g of bergs) { if (g.dead || ice.has(g)) continue; const dd = Math.hypot(g.x - x, g.z - z) - g.r; if (dd < gd) { gd = dd; ng = g; } }
     return ng ? { g: ng } : null; };
