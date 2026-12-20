@@ -122,3 +122,5 @@ function netDev(sel, num, row) {
 function netDevWire(e) { const kn = e.querySelector('[data-dv="v5net"]'); if (kn) kn.onchange = () => { lsSet('refort.v5net', kn.value); if (NET.role) netClose(); mistRe(); }; e.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { const c = ((e.querySelector('#netCode') || {}).value || 'DOVER').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'DOVER'; lsSet('refort.v5code', c); if (b.dataset.net === 'host') netHost(c); else if (b.dataset.net === 'join') netJoin(c); else netClose(); mistRe(); }); }
 addEventListener('pagehide', () => { if (NET.role) netClose(); });
 Object.assign(window.REFORT, { netKind, NET, NET_T, netHost, netJoin, netClose, netSnap, netTick });
+
+mistReady = true; try { if (v5On()) { const q = lsGet('refort.v5in'); if (q) for (let i = 0; i < 3; i++) MIST.in[i] = q[i] === '1'; } } catch (e) { }

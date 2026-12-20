@@ -5,7 +5,8 @@
 var MIST = { n: 0, root: new THREE.Group(), st: [], view: false, fog: false, el: null };
 /* test mode: typing "testmode" (or opening the page with #testmode) switches on the multiplayer parts alone, with a small panel for them. Nothing else from dev mode comes with it. */
 function testOn() { try { return localStorage.getItem('refort.test') === '1'; } catch (e) { return false; } }
-const v5On = () => devSave() || testOn();
+var mistReady = false; /* set once this file and net.js have loaded: the game can tick once before then */
+function v5On() { return mistReady && (devSave() || testOn()); }
 const TESTM = { btn: null, el: null, open: false };
 function mistRe() { if (typeof devPanel === 'function') devPanel(); if (TESTM.open) testPanel(); }
 function testSet(on) {
@@ -50,7 +51,7 @@ function mistJoin(i, on) {
   else { const S = mSt(i); if (S) { S.gone = true; if (GAME.state !== 'menu') bannerText(who + ' has left', 'Their sea stack sinks back under the waves'); } if (MATE.el && MATE.i === i) MATE.el.style.display = 'none'; }
 }
 scene.add(MIST.root);
-const mistOn = () => MIST.n > 0 && v5On() && !!RUN;
+function mistOn() { return v5On() && MIST.n > 0 && !!RUN; }
 function mistDefs() { const g = RUN.gunLv; if (!g.mist) g.mist = []; if (!g.mistO) g.mistO = []; if (!g.mistC) g.mistC = [];
   if (!g.mistG) g.mistG = [0, 0, 0];
   for (let i = 0; i < 3; i++) { if (!g.mist[i]) g.mist[i] = []; while (g.mist[i].length < 6) g.mist[i].push(null); if (g.mistO[i] == null) g.mistO[i] = mL(i, 'found') ? 1 : 0; if (g.mistC[i] == null) g.mistC[i] = 250 + 100 * mL(i, 'start'); } return g.mist; }

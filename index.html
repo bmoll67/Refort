@@ -11126,7 +11126,7 @@ for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if ($('#bug').c
 Object.assign(window.REFORT, { openBug, bugInfo });
 
 // leaderboard snapshot, written by tools/lb_pull.py from the published Google Sheet at build time
-var LB_DATA = {"at": "20 Dec 2026, 20:34", "rows": [{"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
+var LB_DATA = {"at": "20 Dec 2026, 20:39", "rows": [{"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
 
 // ================= leaderboard =================
 // The player's name is asked once on the first screen (optional), can be set later from the HUD reminder, and the
@@ -16371,7 +16371,8 @@ Object.assign(window.REFORT, { TIPS, TIP_L, tipShow, tipTick, newsOpen });
 var MIST = { n: 0, root: new THREE.Group(), st: [], view: false, fog: false, el: null };
 /* test mode: typing "testmode" (or opening the page with #testmode) switches on the multiplayer parts alone, with a small panel for them. Nothing else from dev mode comes with it. */
 function testOn() { try { return localStorage.getItem('refort.test') === '1'; } catch (e) { return false; } }
-const v5On = () => devSave() || testOn();
+var mistReady = false; /* set once this file and net.js have loaded: the game can tick once before then */
+function v5On() { return mistReady && (devSave() || testOn()); }
 const TESTM = { btn: null, el: null, open: false };
 function mistRe() { if (typeof devPanel === 'function') devPanel(); if (TESTM.open) testPanel(); }
 function testSet(on) {
@@ -16416,7 +16417,7 @@ function mistJoin(i, on) {
   else { const S = mSt(i); if (S) { S.gone = true; if (GAME.state !== 'menu') bannerText(who + ' has left', 'Their sea stack sinks back under the waves'); } if (MATE.el && MATE.i === i) MATE.el.style.display = 'none'; }
 }
 scene.add(MIST.root);
-const mistOn = () => MIST.n > 0 && v5On() && !!RUN;
+function mistOn() { return v5On() && MIST.n > 0 && !!RUN; }
 function mistDefs() { const g = RUN.gunLv; if (!g.mist) g.mist = []; if (!g.mistO) g.mistO = []; if (!g.mistC) g.mistC = [];
   if (!g.mistG) g.mistG = [0, 0, 0];
   for (let i = 0; i < 3; i++) { if (!g.mist[i]) g.mist[i] = []; while (g.mist[i].length < 6) g.mist[i].push(null); if (g.mistO[i] == null) g.mistO[i] = mL(i, 'found') ? 1 : 0; if (g.mistC[i] == null) g.mistC[i] = 250 + 100 * mL(i, 'start'); } return g.mist; }
@@ -16900,6 +16901,8 @@ function netDev(sel, num, row) {
 function netDevWire(e) { const kn = e.querySelector('[data-dv="v5net"]'); if (kn) kn.onchange = () => { lsSet('refort.v5net', kn.value); if (NET.role) netClose(); mistRe(); }; e.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { const c = ((e.querySelector('#netCode') || {}).value || 'DOVER').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'DOVER'; lsSet('refort.v5code', c); if (b.dataset.net === 'host') netHost(c); else if (b.dataset.net === 'join') netJoin(c); else netClose(); mistRe(); }); }
 addEventListener('pagehide', () => { if (NET.role) netClose(); });
 Object.assign(window.REFORT, { netKind, NET, NET_T, netHost, netJoin, netClose, netSnap, netTick });
+
+mistReady = true; try { if (v5On()) { const q = lsGet('refort.v5in'); if (q) for (let i = 0; i < 3; i++) MIST.in[i] = q[i] === '1'; } } catch (e) { }
 
 /* ================= V4 (dev only until V4_LIVE): hero classes =================
    You pick a hero with your main weapon at the start of a run. Each has a standing bonus and one special ability, on the H key or the
