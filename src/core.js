@@ -23,7 +23,7 @@ try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) save = Object
 const V3_LIVE = true; /* V3 went live on 19 Dec 2026 */
 /* V4 prep (from 20 Dec 2026): new V4 features are built behind v4On(), so they only show in dev mode until V4_LIVE is switched on at release.
    Their notes are held back from the public update log until then. */
-const V4_LIVE = false;
+const V4_LIVE = true;
 /* At release nobody is pushed on to 4.0 in the middle of a run. A player with a run in progress is asked once: start fresh on 4.0, or
    finish that run on the old version first (the hold). Until they answer, and while they hold, the game loads exactly as 3.x. */
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
