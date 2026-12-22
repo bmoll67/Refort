@@ -961,26 +961,31 @@ function updateProj(dt) {
 // ================= turrets =================
 /* turret targeting preference, picked per turret in the Quartermaster */
 const TAIM = [['shore', 'Nearest the shore'], ['big', 'Largest'], ['small', 'Smallest'], ['weak', 'Weakest'], ['boss', 'Bosses first'], ['rand', 'Random boat']];
+const turretSees = (t, wp, b) => typeof fortClear !== 'function' || !t.m || fortClear(wp, (t.m.pitch ? t.m.pitch.position.y : 1) * t.m.g.scale.y, b.x, b.z);
 function turretPick(t, wp, range) {
   if (t.aim === 'near') t.aim = 'shore'; /* old Closest option, merged into Nearest the shore */
-  const mode = t.aim || 'shore'; let tg = null, best = 1e9;
+  const mode = t.aim || 'shore'; let tg = null, best = Infinity;
+  /* a boat hidden behind the fort's own walls, or tucked under the cliff, waits its turn while there is one this gun can hit cleanly. Rockets climb over everything */
+  const hid = b => t.type !== 'rocket' && !turretSees(t, wp, b);
   if (mode === 'rand') { /* 2.21: a random boat in range, kept until it sinks or leaves range so the turret doesn't twitch */
     const ok = b => b && !b.dead && b.state === 'go' && Math.hypot(b.x - wp.x, b.z - wp.z) < range;
     if (ok(t.rndT)) return t.rndT;
-    const c = boats.filter(ok); t.rndT = c.length ? c[(R() * c.length) | 0] : null; return t.rndT;
+    const c0 = boats.filter(ok), c1 = c0.filter(b => !hid(b)), c = c1.length ? c1 : c0; t.rndT = c.length ? c[(R() * c.length) | 0] : null; return t.rndT;
   }
   if (mode === 'boss') { /* 2.37: the boss nearest this turret; with no boss in range, the boat nearest this turret, leaning away from boats other turrets are already on */
     for (const b of boats) {
       if (b.state !== 'go') continue; const d = Math.hypot(b.x - wp.x, b.z - wp.z); if (d >= range) continue;
       let sc = d;
       if (b.T.boss) sc -= 1e6; else for (const o of RUN.turrets.concat(RUN.cliff || [])) if (o && o !== t && o.tg === b) sc += range * .25;
+      if (hid(b)) sc += 1e5;
       if (sc < best) { best = sc; tg = b; }
     }
     return tg;
   }
   for (const b of boats) {
     if (b.state !== 'go') continue; const d = Math.hypot(b.x - wp.x, b.z - wp.z); if (d >= range) continue;
-    const sc = mode === 'big' ? -b.maxhp + b.z * .001 : mode === 'small' ? b.maxhp + b.z * .001 : mode === 'weak' ? b.hp + b.z * .001 : b.z;
+    let sc = mode === 'big' ? -b.maxhp + b.z * .001 : mode === 'small' ? b.maxhp + b.z * .001 : mode === 'weak' ? b.hp + b.z * .001 : b.z;
+    if (sc < best && hid(b)) sc += 1e12;
     if (sc < best) { best = sc; tg = b; }
   }
   return tg;
@@ -999,7 +1004,7 @@ function updateTurrets(dt) {
     t.cd = (t.cd || 0) - dt;
     if (!t.tg || t.tg.dead || (t.tg.state !== 'go' && t.tg.state !== 'retreat') || Math.hypot(t.tg.x - wp.x, t.tg.z - wp.z) > range) {
       t.tg = turretPick(t, wp, range);
-    } else if ((t.aim || 'shore') !== 'shore' && (t.rt = (t.rt || 0) - dt) <= 0) { t.rt = .5; t.tg = turretPick(t, wp, range) || t.tg; } // other preferences re-check twice a second
+    } else if ((t.rt = (t.rt || 0) - dt) <= 0) { t.rt = .5; if ((t.aim || 'shore') !== 'shore' || (t.type !== 'rocket' && !turretSees(t, wp, t.tg))) t.tg = turretPick(t, wp, range) || t.tg; } // other preferences re-check twice a second, and so does a gun whose boat has slipped behind a wall
     if (!t.tg) return;
     const b = t.tg, lead = t.type === 'cannon' ? Math.hypot(b.x - wp.x, b.z - wp.z) / 90 : 0;
     const tx = b.x + b.vx * lead, tz = b.z + b.vz * lead;

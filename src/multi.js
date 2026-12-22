@@ -18,7 +18,7 @@ function buildExtra() {
   for (const p of XG.peds) BASE.root.remove(p); XG.peds = [];
   if (!RUN || !RUN.weapon) return; xgEnsure();
   if (!RUN.extra.length) return;
-  const gp = TIERS[BASE.tier].gun, cl = SLOT_CLR[BASE.tier], c0 = cl ? cl[0] : 3;
+  const gp = TIERS[BASE.tier].gun, cl = GUN_CLR[BASE.tier];
   const spot = xgSpots(BASE.tier);
   RUN.extra.forEach((k, i) => {
     const gun = makeMainWeapon(k, RUN.gunLv.dmg, false); gun.pz = gun.pitch.position.z;
@@ -58,12 +58,12 @@ function xgHeights(tier) {
   return XG_HM[tier] = { H, n, x0: cx - h, z0: cz - h };
 }
 function xgSpots(tier) {
-  const T = TIERS[tier], gp = T.gun, cl = SLOT_CLR[tier] || [3], gx = gp[0], gz = gp[2], gy = Y + gp[1];
+  const T = TIERS[tier], gp = T.gun, gx = gp[0], gz = gp[2], gy = Y + gp[1];
   const M = xgHeights(tier);
   /* with cam.up = -z, image rows run from -z (top) to +z; readPixels starts at the bottom row, so row 0 is the +z edge */
   const floorAt = (x, z) => { const c = Math.floor((x - M.x0) / XG_RES), r = Math.floor((M.z0 + XG_SPAN - z) / XG_RES); if (c < 0 || r < 0 || c >= M.n || r >= M.n) return -1e9; return M.H[r * M.n + c]; };
-  const mainR = BASE.gun ? modelReach(BASE.gun) : cl[0];
-  const taken = [{ x: gx, z: gz, r: mainR }].concat(T.slots.map((s, i) => ({ x: s[0], z: s[2], r: (cl[i + 1] || 2) * .8, y: Y + s[1] })));
+  const mainR = BASE.gun ? modelReach(BASE.gun) : 3;
+  const taken = [{ x: gx, z: gz, r: mainR }].concat(T.slots.map((s, i) => ({ x: s[0], z: s[2], r: 1.8, y: Y + s[1] })));
   const cand = [];
   for (let x = gx - 15; x <= gx + 15; x += .4) for (let z = gz - 15; z <= gz + 1; z += .4) { const d = Math.hypot(x - gx, z - gz); if (d >= 1.5 && d <= 15) cand.push([x, z, d]); }
   /* a spot works when nothing inside the gun's footprint stands above the main gun's floor. Where the floor underneath is lower
