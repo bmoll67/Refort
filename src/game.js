@@ -758,7 +758,7 @@ function killGull(g) {
   puff(p.x, p.y, p.z, 18, { sp0: 1, sp1: 5, up0: -1, up1: 3, l0: .8, l1: 1.6, s0: .5, s1: .3, r: 1, g: 1, b: 1, a: 1, grav: 3, drag: 1.5 });
   redMist(p.x, p.y, p.z, .7, false); u.bleed = true;
   u.dead = true; u.dt = 0; u.vy = 2; u.vx = rr(-3, 3);
-  RUN.gulls = (RUN.gulls || 0) + 1; RUN.coins += 1; SESSION.gull++; updKills();
+  RUN.gulls = (RUN.gulls || 0) + 1; RUN.coins += 1; SESSION.gull++; updKills(); if (typeof dragGull === 'function' && DRG) dragGull(g); // food for the dragon
   floatText(p.x, p.y + 1, p.z, 'Gull! +1', '#ffffff');
   AU.tone(1900, 700, .25, .12, 'triangle'); AU.tone(1500, 600, .2, .08, 'triangle', .08);
 }
@@ -2101,6 +2101,7 @@ cv.addEventListener('pointerdown', e => {
   if (JF.on && JF.kind === 'ship' && e.button !== 0) return; // in a ship the right button only swings the view; it never fires
   if (ZOOM.touches.size > 1) return;
   if (typeof dropClick === 'function' && e.button !== 2 && (document.pointerLockElement ? dropClick(innerWidth / 2, innerHeight / 2) : dropClick(e.clientX, e.clientY))) return; // V4: a click on a loot crate claims it and does not fire
+  if (!FPV.on && !GAME.sup && typeof dragClick === 'function' && e.button !== 2 && dragClick(e.clientX, e.clientY)) return; // the dragon, or its egg
   if (!FPV.on && !GAME.sup && typeof casinoHit === 'function' && window.REFORT.CASINO && casinoHit(e.clientX, e.clientY)) { openCasino(); return; }
   if (FPV.on) { if (e.button === 2) { FPV.zh = true; return; } fpvLock(); } else aimAt(e.clientX, e.clientY);
   if (GAME.sup && JF.on && JF.kind === 'ship') { const sp = typeof nvSeaAt === 'function' && nvSeaAt(e.clientX, e.clientY); if (sp) callSupport(GAME.sup, sp.x, sp.z); return; } /* sailing: the support lands where you click on the sea */
@@ -2123,7 +2124,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && GAM
 // ================= game events =================
 GAME.onSunk = b => {
   chainKill();
-  RUN.sunk++; if (b.T.boss) RUN.bossKills++; if (typeof dropFrom === 'function') dropFrom(b); if (typeof cheatSunk === 'function') cheatSunk(b); if (typeof v4Sunk === 'function') v4Sunk(b); GAME.cheer = Math.min(2, (GAME.cheer || 0) + (b.T.boss ? 2 : .5));
+  RUN.sunk++; if (typeof dragSunk === 'function') dragSunk(b); if (b.T.boss) RUN.bossKills++; if (typeof dropFrom === 'function') dropFrom(b); if (typeof cheatSunk === 'function') cheatSunk(b); if (typeof v4Sunk === 'function') v4Sunk(b); GAME.cheer = Math.min(2, (GAME.cheer || 0) + (b.T.boss ? 2 : .5));
   /* the kill chain pays: every boat in a chain is worth 10% more than the one before it (x1.1 for the second, x1.2 for the third...), up to x3 */
   const cm = Math.min(3, 1 + .1 * (CHAIN.n - 1));
   const g = Math.round(b.T.gold * RUN.mod.coins * (1 + RUN.wave * .03) * (RUN.wave > 5 ? Math.pow(1.12, RUN.wave - 5) : 1) * cm * (typeof v4Coins === 'function' ? v4Coins(b) : 1));
@@ -3030,6 +3031,7 @@ function frame() {
     GAME.endT -= dt; if (GAME.endT <= 0) { if (RUN.nukedW === RUN.wave && RUN.billW !== RUN.wave) usBill(); else openReport(); }
   }
   if (typeof seasonTick === 'function') seasonTick(dt, t);
+  if (typeof dragTick === 'function' && DRG) dragTick(dt, t);
   for (let i = boats.length - 1; i >= 0; i--) { boats[i].update(dt, t); if (boats[i].dead) boats.splice(i, 1); }
   updateProj(dt); if (typeof updateTrails === 'function') updateTrails(dt); updateTurrets(dt); if (typeof updateCrew === 'function') updateCrew(dt, GAME.time); updateSupports(dt); if (typeof updateMael === "function") updateMael(dt); updateMarine(dt); updateDolphins(dt); updateStains(dt); if (RUN) updateGold(dt); updateCrowd(GAME.time, dt); updateVans(GAME.time, dt); updateTrash(GAME.time, dt); updateRings(dt); updateRipples(dt); if (typeof updateArsenal === 'function') updateArsenal(dt); if (typeof updateNuke === 'function') updateNuke(dt); if (window.REFORT && window.REFORT.AIRF) updateAir(dt, GAME.time); if (window.REFORT && window.REFORT.CASINO) updateCasino(GAME.time, dt); if (typeof harbTick === 'function') harbTick(dt, GAME.time); updateBase(t, dt);
   // main gun aim

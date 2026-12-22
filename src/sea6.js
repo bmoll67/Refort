@@ -39,7 +39,7 @@ function s6Height(x, z) {
 }
 const _g = v => { const s = String(+v.toFixed(6)); return /[.e]/.test(s) ? s : s + '.'; };
 const S6_GLSL = `
-uniform float uAmp;uniform float uPh[8];
+uniform float uAmp;uniform float uPh[8];uniform vec4 uRg[4]; /* uRg: rings from a heavy splash (dragonphys.js): x, z, height, age */
 float s6ph0(vec2 p,float d){return ${_g(S6W[0].kx)}*p.x+${_g(S6W[0].kz)}*p.y-${_g(S6_SH * S6W[0].k * S6_L)}*exp(-max(d,-6.)/${_g(S6_L)})+uPh[0];}
 float s6run(float x){return 3.7*uAmp*(.72+.2*sin(x*.083+uPh[5])+.1*sin(x*.31-uPh[6]));}
 float s6T(float ph){return fract((ph-1.5707963)/6.2831853);}
@@ -54,6 +54,7 @@ float s6h(vec2 p,vec4 a){
   float o=1.-near*.72;
   ${[1, 2, 3].map(i => { const w = S6W[i]; return `h+=${_g(w.a)}*o*sin(${_g(w.kx)}*p.x+${_g(w.kz)}*p.y${i === 1 ? `-${_g(S6_SH * w.k * S6_L)}*exp(-max(d,-6.)/${_g(S6_L)})` : ''}+uPh[${i}])*(1.-smoothstep(${_g(w.f0)},${_g(w.f1)},p.y));`; }).join('\n  ')}
   h*=uAmp*(1.-.6*a.z);
+  for(int i=0;i<4;i++){vec4 g=uRg[i];if(g.z<=0.)continue;float rd=distance(p,g.xy)-3.-g.w*9.,rq=rd/(3.2+g.w*1.1);h+=g.z*exp(-g.w*.85-rq*rq)*cos(rd*.62)*min(1.,g.w*4.);}
   if(a.w>.5&&a.x<3.){float R=s6R(p,a.x),b=-${_g(S6_SL)}*a.x;h=max(h,mix(b-.3,b+.06+.1*smoothstep(-R,-R+2.,a.x),smoothstep(-R-.5,-R,a.x)));}
   return h;
 }`;
@@ -103,7 +104,7 @@ function s6FoamTex() {
 /* ---------- the water ---------- */
 function s6Material() {
   const K = WM.sky.material.uniforms;
-  S6.U = { uAmp: { value: 1 }, uPh: { value: S6.ph }, uT: { value: 0 }, uRip: { value: s6RippleTex() }, uFoam: { value: s6FoamTex() }, uTop: K.top, uMid: K.mid, uHor: K.hor, uSunD: K.sun, uTint: { value: new THREE.Color(1, 1, 1) }, uHoles: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uSt: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) }, uWk: { value: null }, uWkC: { value: new THREE.Vector4(0, 0, 1, 0) }, uSky: { value: 1 }, uGl: { value: 1 }, uStorm: { value: 0 } };
+  S6.U = { uAmp: { value: 1 }, uPh: { value: S6.ph }, uRg: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uT: { value: 0 }, uRip: { value: s6RippleTex() }, uFoam: { value: s6FoamTex() }, uTop: K.top, uMid: K.mid, uHor: K.hor, uSunD: K.sun, uTint: { value: new THREE.Color(1, 1, 1) }, uHoles: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uSt: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) }, uWk: { value: null }, uWkC: { value: new THREE.Vector4(0, 0, 1, 0) }, uSky: { value: 1 }, uGl: { value: 1 }, uStorm: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .2, metalness: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, S6.U);
@@ -270,7 +271,7 @@ function s6Tide(t, dt) {
 function s6Update(t, dt) {
   if (!S6 || !S6.ready) return false; // the world is drawn once while the page is still loading
   const w = s6Want(); if (w !== S6.on) s6Set(w); if (!w) return false;
-  s6Tide(t, dt || 0); const U = S6.U; U.uAmp.value = S6.amp; U.uT.value = t % 5000; U.uStorm.value = S6.st; U.uGl.value = Math.pow(clamp(sun.intensity / 2.4, 0, 1.1), 2); U.uTint.value.copy(SEA.m.material.color);
+  s6Tide(t, dt || 0); const U = S6.U; U.uAmp.value = S6.amp; for (let i = 0; i < 4; i++) { const g = DPH && DPH.rings[i]; if (g) U.uRg.value[i].set(g.x, g.z, g.a, g.t); else U.uRg.value[i].z = 0; } U.uT.value = t % 5000; U.uStorm.value = S6.st; U.uGl.value = Math.pow(clamp(sun.intensity / 2.4, 0, 1.1), 2); U.uTint.value.copy(SEA.m.material.color);
   { const L = typeof MAEL !== 'undefined' && MAEL ? MAEL.list : []; for (let i = 0; i < 4; i++) { const M = L[i]; if (M) U.uHoles.value[i].set(M.x, M.z, M.R * .86, 1); else U.uHoles.value[i].w = 0; } }
   { let i = 0; if (typeof MIST !== 'undefined') for (const S of MIST.st) if (i < 8 && S.y > -8) U.uSt.value[i++].set(S.x, S.z, 12.5, 1); for (; i < 8; i++) U.uSt.value[i].w = 0; }
   s6Wake(t, dt || 0); s6Spray(t, dt || 0);

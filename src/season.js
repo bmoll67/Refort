@@ -224,6 +224,7 @@ function v4Dev(sel, num, row) {
   if (typeof condDev === 'function') h += condDev(sel, num, row);
   if (typeof mistDev === 'function') h += mistDev(sel, num, row);
   if (typeof v6Dev === 'function') h += v6Dev(sel, num, row);
+  if (typeof dragDev === 'function') h += dragDev(sel, num, row);
   return h;
 }
 function v4DevWire(e) {
@@ -234,6 +235,7 @@ function v4DevWire(e) {
   if (typeof condDevWire === 'function') condDevWire(e);
   if (typeof mistDevWire === 'function') mistDevWire(e);
   if (typeof v6DevWire === 'function') v6DevWire(e);
+  if (typeof dragDevWire === 'function') dragDevWire(e);
   const td = e.querySelector('[data-dv="v4tod"]'); if (td) td.onchange = () => { daySet(td.value); };
   const s = e.querySelector('[data-dv="v4season"]'); if (s) s.onchange = () => { seasonSet(s.value); };
   e.querySelectorAll('[data-v4]').forEach(b => b.onclick = () => { const a = b.dataset.v4; if (a === 'berg') bergAdd(); else if (a === 'bergx') bergClear(); devPanel(); });

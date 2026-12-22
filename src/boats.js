@@ -428,12 +428,12 @@ class Boat {
   }
   get pos() { return _v.set(this.x, this.y || 0, this.z); }
   damage(d, src) {
-    if (this.state !== 'go' && this.state !== 'retreat' && this.state !== 'cross') return 0;
+    if (this.state !== 'go' && this.state !== 'retreat' && this.state !== 'cross' && this.state !== 'toss') return 0;
     if (JF.on && JF.byAir && !JF.fuelGo) JF.fuelGo = true;
     if (this.T.boss) d *= RUN.mod.bossDmg;
     if (typeof v4Dmg === 'function') d *= v4Dmg(this, src); // V4: chilled hulls, the night watch, hero buffs
     if (typeof DOLP !== 'undefined' && DOLP.k === 'insta' && d > 0) d = Math.max(d, this.hp + 1); // dolphin perk: every hit sinks it
-    this.hp -= d; this.flash = .12;
+    this.hp -= d; this.flash = .12; this.lastSrc = src;
     if (typeof condHit === 'function') condHit(this, src, d); // V4: marks, shock, conduction, crossfire
     if (this.hp <= 0) { this.sink(); return d; }
     return d;
@@ -450,6 +450,7 @@ class Boat {
   update(dt, t) {
     this.t += dt;
     if (this.state === 'cross') return;
+    if (this.body) { dphPose(this, dt); return; } // thrown about by the dragon: it is a loose, solid thing until it settles (dragonphys.js)
     const T = this.T;
     if (this.flash > 0) this.flash -= dt;
     if (this.state === 'go' || this.state === 'retreat') {
@@ -514,6 +515,7 @@ class Boat {
       }
       if (this.mael && typeof maelPose === 'function') maelPose(this, t);
       if (this.krak && typeof krakPose === 'function') krakPose(this, t); // V4: in the Kraken's grip
+      if (this.unb > 0) dphBlend(this, dt); // settling after being thrown about
       // wake & spray
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
       const L = T.len * BOAT_S, sx = this.x - fx * L * .55, sz = this.z - fz * L * .55;
