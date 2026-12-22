@@ -27,7 +27,7 @@ function hdBuild() {
   const tuftG = hdMerge([blade(0, .3, .7, 0xffffff), blade(1.3, .4, .55, 0xdcdcdc), blade(2.6, .35, .8, 0xf2f2f2), blade(3.9, .45, .5, 0xc8c8c8), blade(5.2, .3, .65, 0xe6e6e6)]);
   const tuftM = std({ color: 0x6fae48, vertexColors: true, roughness: 1, flatShading: true });
   const tufts = pick(Math.round(5200 * N), () => { const x = sr(-250, 250), ez = edgeZ(x), z = ez - Math.pow(srnd(), 1.6) * 150 - 9; if (!hdClear(x, z, -4)) return null; const s = sr(.7, 1.6); return [x, clifftopY(x, z) - .03, z, s, s * sr(.8, 1.3), s, sr(0, 6.3), [0xffffff, 0xe2f0c8, 0xf4eeb4, 0xcfe0b0][Math.floor(srnd() * 4)]]; });
-  HDS.veg.push({ m: tuftM, k: 'tuft' }); hdInst(tuftG, tuftM, tufts, false);
+  HDS.veg.push({ m: tuftM, k: 'tuft' }); HDS.trim = [[hdInst(tuftG, tuftM, tufts, false), .4]];
   /* --- wildflowers in drifts: poppies, buttercups, daisies, cornflowers --- */
   const head = (x, z, h, col) => [[new THREE.CylinderGeometry(.012, .012, h, 3, 1, true), 0x4c7a34, hdM4(x, h / 2, z)], [new THREE.SphereGeometry(.09, 5, 3), col, hdM4(x, h, z, 1, .55, 1)], [new THREE.SphereGeometry(.035, 4, 2), 0xf2c83a, hdM4(x, h + .04, z)]];
   const flowG = col => hdMerge([...head(0, 0, .42, col), ...head(.22, .1, .34, col), ...head(-.12, .2, .5, col), ...head(.05, -.22, .3, col)]);
@@ -35,7 +35,7 @@ function hdBuild() {
   for (const [col, n] of [[0xd8302a, 520], [0xf4d220, 620], [0xf6f4ee, 520], [0x4a6fd6, 300], [0xd070c8, 260]]) {
     const drifts = []; for (let i = 0; i < 26; i++) drifts.push([sr(-240, 240), sr(-170, 120), sr(5, 16)]);
     const list = pick(Math.round(n * N), () => { const d = drifts[Math.floor(srnd() * drifts.length)], a = sr(0, 6.3), r = Math.sqrt(srnd()) * d[2], x = d[0] + Math.cos(a) * r, z = d[1] + Math.sin(a) * r; if (!hdClear(x, z, -3)) return null; const s = sr(.9, 1.7); return [x, clifftopY(x, z), z, s, s, s, sr(0, 6.3)]; }, 12);
-    if (list.length) HDS.flow.push(hdInst(flowG(col), std({ vertexColors: true, roughness: .8 }), list, false));
+    if (list.length) { HDS.flow.push(hdInst(flowG(col), std({ vertexColors: true, roughness: .8 }), list, false)); HDS.trim.push([HDS.flow[HDS.flow.length - 1], .4]); }
   }
   /* --- gorse and bramble bushes --- */
   const lump = (r, sd) => { const g = new THREE.SphereGeometry(r, 8, 6), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 1 + .16 * Math.sin(v.x * 2.3 / r + sd) * Math.cos(v.z * 2.1 / r + sd * 1.7) + .1 * Math.sin(v.y * 3.7 / r + sd * 2.3 + v.x * 1.9 / r); v.multiplyScalar(n); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
@@ -43,7 +43,7 @@ function hdBuild() {
   const dots = []; for (let i = 0; i < 18; i++) { const a = sr(0, 6.3), b = sr(.2, 1.3); dots.push([new THREE.SphereGeometry(.06, 4, 2), 0xf6d21c, hdM4(Math.cos(a) * Math.sin(b) * 1.05, .75 + Math.cos(b) * .78, Math.sin(a) * Math.sin(b) * 1.05)]); }
   const gorseG = hdMerge([blob(0, .7, 0, 1, 0x4a7a3a, [0, 1.4]), blob(.75, .5, .2, .7, 0x41703a, [0, 1.4]), blob(-.6, .45, -.4, .65, 0x528242, [0, 1.4]), blob(.1, .5, .75, .6, 0x3c6a34, [0, 1.4]), ...dots]);
   const bushM = std({ vertexColors: true, roughness: 1, color: 0xffffff }); HDS.veg.push({ m: bushM, k: 'bush' });
-  hdInst(gorseG, bushM, pick(Math.round(230 * N), () => { const x = sr(-250, 250), z = edgeZ(x) - 10 - srnd() * 170; if (!hdClear(x, z, 2)) return null; const s = sr(.8, 1.9); return [x, clifftopY(x, z) - .1, z, s, s * sr(.8, 1.1), s, sr(0, 6.3)]; }), true);
+  HDS.trim.push([hdInst(gorseG, bushM, pick(Math.round(230 * N), () => { const x = sr(-250, 250), z = edgeZ(x) - 10 - srnd() * 170; if (!hdClear(x, z, 2)) return null; const s = sr(.8, 1.9); return [x, clifftopY(x, z) - .1, z, s, s * sr(.8, 1.1), s, sr(0, 6.3)]; }), true), 2]);
   /* --- trees inland and in copses to either side: oaks (round), with a few tall poplars and dark pines --- */
   const trunk = (h, r) => [[new THREE.CylinderGeometry(r * .55, r, h, 7), 0x7c6650, hdM4(0, h / 2, 0)], [new THREE.CylinderGeometry(r * .2, r * .4, h * .5, 5), 0x7c6650, hdM4(r * 1.4, h * .8, 0, 1, 1, 1, 0, 0, -.7)], [new THREE.CylinderGeometry(r * .2, r * .4, h * .45, 5), 0x7c6650, hdM4(-r * 1.2, h * .85, r * .6, 1, 1, 1, .4, 0, .75)]];
   const AO = [4, 8.8, .48], oakT = hdMerge(trunk(4.2, .55)), oakL = hdMerge([blob(0, 6.6, 0, 3, 0xffffff, AO), blob(2, 5.6, .6, 2.1, 0xeeeeee, AO), blob(-1.9, 5.7, -.5, 2.2, 0xe2e2e2, AO), blob(.3, 5.4, 2, 1.9, 0xf2f2f2, AO), blob(-.2, 5.5, -2, 2, 0xdcdcdc, AO), blob(.6, 8, -.3, 1.9, 0xf8f8f8, AO), blob(-1.2, 7.6, 1, 1.6, 0xf0f0f0, AO)]);

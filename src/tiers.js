@@ -177,7 +177,7 @@ function seaBattery(k, M, x) {
   for (const y of [-4.3, -8.4]) mrun(M, M2.ashlar, x - w / 2 - .3, z, x + w / 2 + .3, z, 0, 1, [[d / 2, top + y - .14], [d / 2 + .34, top + y - .05], [d / 2 + .34, top + y + .15], [d / 2, top + y + .22]], { caps: true });
   mbox(M, M2.ashlar, x, top + .1, z, w + .7, .3, d + .7); for (const [a, b, c, f, nx, nz] of [[-1, 1, 1, 1, 0, 1], [-1, -1, -1, 1, -1, 0], [1, -1, 1, 1, 1, 0]]) mrun(M, M2.granite, x + a * (w / 2 + .1), z + b * (d / 2 + .1), x + c * (w / 2 + .1), z + f * (d / 2 + .1), nx, nz, [[.12, top + .25], [.12, top + .68], [-.3, top + .68], [-.3, top + .25]], { caps: true });
   for (const y of [-2.5, -6.6]) for (const s of [-1, 1]) { const px = x + s * w * .23, py = top + y; // iron shields with the guns run out
-    mbox(M, M2.shield, px, py, zf + .1, 2.3, 2.1, .3); mbox(M, M2.ashlar, px, py + 1.2, zf + .1, 2.9, .3, .4); k.box(MT.dark, px, py + .05, zf + .27, .9, .8, .03); for (let i = 0; i < 5; i++) for (const yy of [-.9, .9]) k.add(G.sph, MT.iron, px - .96 + i * .48, py + yy, zf + .26, .13, .13, .09);
+    mbox(M, M2.shield, px, py, zf + .1, 2.3, 2.1, .3); mbox(M, M2.ashlar, px, py + 1.2, zf + .1, 2.9, .3, .4); k.box(MT.dark, px, py + .05, zf + .27, .9, .8, .03); for (let i = 0; i < 5; i++) for (const yy of [-.9, .9]) k.add(G2.rivet, MT.iron, px - .96 + i * .48, py + yy, zf + .26, .13, .13, .09);
     const g = new THREE.CylinderGeometry(.17, .25, 2, 16); g.rotateX(Math.PI / 2); g.translate(px, py + .05, zf + 1); M.push(M2.blackIron, g); }
   mbox(M, M2.steel, x, top - 11, zf + .08, 1.8, 3, .12); k.box(MT.dark, x, top - 11, zf + .15, .06, 2.8, .02);
   gunDrum(k, x, z + .7, top + .25, 1.6, 1.25, M2.granite); for (const s of [-1, 1]) { shotPile(k, x + s * 2.7, top + .25, z - 1.4, .7); k.add(G.cyl, MT.iron, x + s * 3.2, top + .7, z + 2.4, .22, .9, .22); }
@@ -226,7 +226,7 @@ function coastalBattery(k, M, x) { // a wartime battery cast into the cliff edge
     const gun = new THREE.Group(); gun.position.set(px, gy, zf - .3); k.obj(gun); gun.userData.noAO = true;
     mesh(new THREE.CylinderGeometry(.2, .28, 5.4, 28), M2.blackIron, 0, 0, 3.1, 1, 1, 1, Math.PI / 2, 0, 0, gun); mesh(new THREE.CylinderGeometry(.35, .4, 1.6, 28), st, 0, 0, 1.2, 1, 1, 1, Math.PI / 2, 0, 0, gun); mesh(new THREE.CylinderGeometry(.27, .27, .3, 28), M2.blackIron, 0, 0, 5.75, 1, 1, 1, Math.PI / 2, 0, 0, gun); mesh(new THREE.CylinderGeometry(.14, .14, .04, 18), MT.dark, 0, 0, 5.92, 1, 1, 1, Math.PI / 2, 0, 0, gun); mesh(new THREE.SphereGeometry(1, 28, 18), st, 0, 0, .1, 1.25, 1, .8, 0, 0, 0, gun);
     dyn(() => { let a = aimYaw(gun.position.x, gun.position.z, 0); while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; gun.rotation.y = lerp(gun.rotation.y, clamp(a, -.3, .3), .05); });
-    gunDrum(k, x + s * 2.7, z + .9, top + .35, 1.6, 1.15, M2.concrete); }
+    gunDrum(k, x + s * 3.8, z + .9, top + .35, 1.6, 1.15, M2.concrete); }
   for (let i = 0; i < 5; i++) { k.box(MT.dark, x - 4 + i * 2, top - 7.4, zf + .02, 1.1, .34, .05); mbox(M, M2.concrete, x - 4 + i * 2, top - 7.1, zf + .16, 1.5, .16, .4); } // rifle slits below
   mbox(M, M2.concrete, x, top + .85, e - 1.9, 2.6, 1.5, 1.8); k.box(MT.dark, x, top + .95, e - 2.83, 1.1, 1.3, .06); for (let i = 0; i < 9; i++) for (let r = 0; r < 2; r++) k.add(G.bag, MT.bag, x - 4.6 + i * .9 + (r ? .4 : 0), Y + .2 + r * .34, e - 3.4, 1, .44, .6, srr(-.04, .04), srr(-.06, .06), 0, r ? 0xb9a97f : 0xc9b98f);
 }
@@ -288,7 +288,7 @@ function palace(k, M, x, z) { // facade toward the camera (-z): rusticated groun
   // chimneys
   for (const s of [-1, 1]) { mbox(M, M2.brick, x + s * 6.5, Y + H + 2.2, z + 1.4, .8, 2.2, 1.6, 0, 1.6); for (let i = 0; i < 3; i++) k.add(G.cyl, MT.tile, x + s * 6.5, Y + H + 3.5, z + .9 + i * .5, .26, .5, .26, 0, 0, 0, 0xa0583c); }
   // formal garden on the camera side
-  mbox(M, M2.gravel, x, Y + .03, z - D / 2 - 6, L, .06, 6, 0, 2);
+  mbox(M, M2.gravel, x, Y + .1, z - D / 2 - 6, L, .24, 6);
   for (let i = 0; i < 8; i++) k.add(G.cone, MT.paint, x - 7 + i * 2, Y + 1, z - D / 2 - 8.2, .9, 2, .9, 0, 0, 0, 0x2f5a2a);
   for (let i = 0; i < 4; i++) k.add(G.box, MT.paint, x - 6 + i * 4, Y + .35, z - D / 2 - 5.2, 2.8, .7, .9, 0, 0, 0, 0x3d6a32);
 }
@@ -481,7 +481,7 @@ ADD[8] = (k, M) => { // Tudor artillery lobes on the cliff edge
   for (const s of [-1, 1]) {
     artilleryLobe(k, M, s * 11.5, -2.4, 3.3, 3);
     for (const [x1, z1, x2, z2] of [[8.6, -2.9, 3.9, -3.9], [14.4, -3.4, 17, -4.8]]) wall(k, s * x1, z1, s * x2, z2, Y, 2.2, 1.1, { c: [0, -20], mat: M2.rag, bare: true, plinth: true }), mrun(M, M2.ashlar, s * x1, z1, s * x2, z2, ...(() => { const dx = x2 - x1, dz = z2 - z1, L = Math.hypot(dx, dz), f = dz * 0 + (dx < 0 ? 1 : -1); return [s * dz * f / L, -dx * f / L]; })(), [[.55, Y + 2.05], [.68, Y + 2.15], [.6, Y + 2.4], [0, Y + 2.62], [-.6, Y + 2.4], [-.6, Y + 2.1]], { caps: true });
-    shotPile(k, s * 9.4, Y, -7); mbox(M, M2.ashlar, s * 11.5, Y + 1.6, -5.9, 1.4, 3.2, 1); k.box(MT.wood, s * 11.5, Y + 1.1, -6.42, .9, 2, .05, 0, 0x5e4e3c);
+    shotPile(k, s * 4.1, Y, -8.6); mbox(M, M2.ashlar, s * 11.5, Y + 1.6, -5.9, 1.4, 3.2, 1); k.box(MT.wood, s * 11.5, Y + 1.1, -6.42, .9, 2, .05, 0, 0x5e4e3c);
   }
 };
 ADD[9] = (k, M) => { // star-fort outworks: arrowhead bastions and ravelins beyond the moat
@@ -491,10 +491,10 @@ ADD[9] = (k, M) => { // star-fort outworks: arrowhead bastions and ravelins beyo
 };
 ADD[10] = (k, M) => { martello(k, M, 27, -5.6); martello(k, M, -45, -12); };
 /* a rear gallery raised on the keep roof, so guns behind can fire over the ones in front */
-function capHouse(k, M) { sqTower(k, 0, -24.4, Y + 19, 9.2, 4.6, 4.4, { bare: true, low: true, corbel: true }); for (const u of [-2.9, 0, 2.9]) { window2(k, u, -22.08, Y + 21.6, 0, .8, .8, u === 0); window2(k, u, -26.72, Y + 21.6, Math.PI, .8, .8); } }
+function capHouse(k, M) { sqTower(k, 0, -24, Y + 19, 11, 4.2, 4.4, { bare: true, low: true, corbel: true }); for (const u of [-2.9, 0, 2.9]) { window2(k, u, -21.88, Y + 21.6, 0, .8, .8, u === 0); window2(k, u, -26.12, Y + 21.6, Math.PI, .8, .8); } }
 ADD[11] = (k, M) => { // Napoleonic brick redoubt: barracks, a parade ground and a guardhouse
   const x = 13.5, z = -50, L = 14, D = 4.6, H = 6;
-  capHouse(k, M); gunDrum(k, 3.2, -24.2, Y + 23.43, 1.6, PLAT, null, true);
+  capHouse(k, M); gunDrum(k, 3.8, -24, Y + 23.43, 1.6, PLAT, null, true);
   mbox(M, M2.gravel, x, Y + .03, z + 4.6, L + 2, .06, 4.6, 0, 3);
   mbox(M, M2.brick, x, Y + H / 2, z, L, H, D, 0, 1.6);
   mbox(M, M2.ashlar, x, Y + 3.1, z, L + .1, .2, D + .1, 0, 2); mbox(M, M2.ashlar, x, Y + H + .12, z, L + .3, .25, D + .3, 0, 2);
@@ -512,7 +512,7 @@ ADD[11] = (k, M) => { // Napoleonic brick redoubt: barracks, a parade ground and
   mwall(M, M2.brick, x - L / 2 - 4, z - 4, x + L / 2 + 2, z - 4, Y, 1.6, .5, 1.6); mrun(M, M2.ashlar, x - L / 2 - 4.1, z - 4, x + L / 2 + 2.1, z - 4, 0, -1, [[.34, Y + 1.6], [.34, Y + 1.72], [0, Y + 1.86], [-.34, Y + 1.72], [-.34, Y + 1.6]], { caps: true }); for (let i = 0; i <= 6; i++) mbox(M, M2.brick, x - L / 2 - 4 + i * (L + 6) / 6, Y + .95, z - 4, .8, 1.9, .8);
 };
 ADD[12] = (k, M) => { seaBattery(k, M, 16.8); };
-ADD[13] = (k, M) => { lighthouse(k, M, 33.4, -57.5, 22); gunDrum(k, -3.2, -24.2, Y + 23.43, 1.6, PLAT, null, true); };
+ADD[13] = (k, M) => { lighthouse(k, M, 33.4, -57.5, 22); gunDrum(k, -3.8, -24, Y + 23.43, 1.6, PLAT, null, true); };
 ADD[14] = (k, M) => { coastalBattery(k, M, 28); };
 ADD[15] = (k, M) => { // radar station: an observation tower with a gun on it, three lattice masts with aerial curtains, and a receiver hut
   flakTower(k, M, -37, -24.5, 5, 4.6, 17.5, [[-37, -24.5]]);
@@ -541,8 +541,8 @@ ADD[19] = (k, M) => { donjon(k, M, 0, -34, 2.2, 22); makeBanner(k, 0, Y + 20, -3
 ADD[20] = (k, M) => { // ironclad: bolted armour plate along the sea front and two iron cupolas
   for (const s of [-1, 1]) { gruson(k, M, s * 6.4, -1.5);
     const a = s > 0 ? 5 : -16.4, b = a + 11.4; mrun(M, M2.shield, a, -5.6, b, -5.6, 0, 1, [[.62, Y + 1.05], [.76, Y + 1.12], [.76, Y + 3.9], [.62, Y + 3.97]], { caps: true });
-    for (let i = 0; i <= 6; i++) { const px = lerp(a + .12, b - .12, i / 6); k.box(M2.blackIron, px, Y + 2.5, -4.82, .24, 2.8, .08); for (let j = 0; j < 7; j++) k.add(G.sph, MT.iron, px, Y + 1.3 + j * .4, -4.77, .1, .1, .07); } }
-  mrev(M, M2.shield, 0, -4.1, [[3.74, Y + 1.15], [3.9, Y + 1.2], [3.84, Y + 3.95], [3.66, Y + 4]], { a0: -1.5, a1: 1.5, caps: true, seg: 32 }); for (let i = 0; i <= 10; i++) { const a = -1.45 + i * .29; k.box(M2.blackIron, Math.sin(a) * 3.87, Y + 2.58, -4.1 + Math.cos(a) * 3.87, .2, 2.7, .09, a); for (let j = 0; j < 7; j++) k.add(G.sph, MT.iron, Math.sin(a) * 3.93, Y + 1.4 + j * .39, -4.1 + Math.cos(a) * 3.93, .1, .1, .1); }
+    for (let i = 0; i <= 6; i++) { const px = lerp(a + .12, b - .12, i / 6); k.box(M2.blackIron, px, Y + 2.5, -4.82, .24, 2.8, .08); for (let j = 0; j < 7; j++) k.add(G2.rivet, MT.iron, px, Y + 1.3 + j * .4, -4.77, .1, .1, .07); } }
+  mrev(M, M2.shield, 0, -4.1, [[3.74, Y + 1.15], [3.9, Y + 1.2], [3.84, Y + 3.95], [3.66, Y + 4]], { a0: -1.5, a1: 1.5, caps: true, seg: 32 }); for (let i = 0; i <= 10; i++) { const a = -1.45 + i * .29; k.box(M2.blackIron, Math.sin(a) * 3.87, Y + 2.58, -4.1 + Math.cos(a) * 3.87, .2, 2.7, .09, a); for (let j = 0; j < 7; j++) k.add(G2.rivet, MT.iron, Math.sin(a) * 3.93, Y + 1.4 + j * .39, -4.1 + Math.cos(a) * 3.93, .1, .1, .1); }
 };
 ADD[21] = (k, M) => { dreadnought(k, M, -49, Y + 5.2, -29); };
 ADD[22] = (k, M) => { airshipHarbour(k, M, -47, -45); };
@@ -561,8 +561,8 @@ ADD[25] = (k, M) => { // Eternal Refort: gold leaf, beacons and a vast St George
 /* turrets added at each stage. How many each stage adds never changes, because saved games remember their turrets by number */
 const NEW_TIERS = [
   ['Barbican and moat', [[23.4, 12.8, -9.6]]], ['Concentric castle', [[-5.6, 11, -10.2]]], ['Tudor device fort', [[-11.5, 4.32, -2.4], [11.5, 4.32, -2.4]]],
-  ['Star-fort outworks', [[5.6, 11, -10.2]]], ['Martello line', [[27, 8.2, -5.6], [-45, 8.2, -12]]], ['Napoleonic redoubt', [[3.2, 25.03, -24.2]]], ['Victorian sea battery', [[16.8, -.2, edgeZ(16.8) + 1.9]]],
-  ['Lighthouse battery', [[-3.2, 25.03, -24.2]]], ['Coastal gun battery', [[25.3, -.2, edgeZ(28) + 2], [30.7, -.2, edgeZ(28) + 2]]], ['Radar station', [[-37, 19.2, -24.5]]], ['Cathedral close', []], ['Palace of Refort', [[-18.7, -.2, edgeZ(-18.7) + 1.9]]],
+  ['Star-fort outworks', [[5.6, 11, -10.2]]], ['Martello line', [[27, 8.2, -5.6], [-45, 8.2, -12]]], ['Napoleonic redoubt', [[3.8, 25.03, -24]]], ['Victorian sea battery', [[16.8, -.2, edgeZ(16.8) + 1.9]]],
+  ['Lighthouse battery', [[-3.8, 25.03, -24]]], ['Coastal gun battery', [[24.2, -.2, edgeZ(28) + 2], [31.8, -.2, edgeZ(28) + 2]]], ['Radar station', [[-37, 19.2, -24.5]]], ['Cathedral close', []], ['Palace of Refort', [[-18.7, -.2, edgeZ(-18.7) + 1.9]]],
   ['Walled fortress town', []], ['Great donjon', []], ['Ironclad front', []], ['Dreadnought turret', []], ['Sky harbour', []], ['Aegis shield line', []], ["Britannia's watch", []], ['Eternal Refort', []],
 ];
 NEW_TIERS.forEach(([name, add], i) => {

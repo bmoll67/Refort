@@ -1328,7 +1328,7 @@ if (HDG) {
   { const cx = -31, bz = -18.5, w = 8.5; for (const sx of [-1, 1]) { mesh(G.cyl, wood, cx + sx * w / 2, Y + 2.3, bz, .14, 4.6, .14, 0, 0, 0, grp); mesh(G.sph, matC(0xd9a63a, { metalness: .7, roughness: .3 }), cx + sx * w / 2, Y + 4.68, bz, .2, .2, .2, 0, 0, 0, grp); }
     const t = signTex(1024, 160, 'COME ON ENGLAND', { bg: '#f7f3ea', fg: '#c8202f', border: '#c8202f', size: .6, font: 'Arial Black, Impact, sans-serif', weight: 900 });
     mesh(new THREE.PlaneGeometry(w - .3, 1.3), new THREE.MeshStandardMaterial({ map: t, roughness: .8, side: THREE.DoubleSide }), cx, Y + 3.7, bz, 1, 1, 1, 0, 0, 0, grp);
-    for (const sx of [-1, 1]) { const px = cx + sx * 12, pz = -6; mesh(G.cyl, wood, px, Y + 1.7, pz, .12, 3.4, .12, 0, 0, 0, grp); bunting(cx + sx * w / 2, Y + 4.5, bz, px, Y + 3.35, pz, 16); } }
+    for (const sx of [-1, 1]) { const px = cx + (sx < 0 ? -12 : 7.5), pz = sx < 0 ? -6 : -7.5; /* clear of the corner tower */ mesh(G.cyl, wood, px, Y + 1.7, pz, .12, 3.4, .12, 0, 0, 0, grp); bunting(cx + sx * w / 2, Y + 4.5, bz, px, Y + 3.35, pz, 16); } }
   /* by each shop: a picnic table under a parasol and an A-board */
   const stripes = [stripeTex('#c8202f', '#f7f0de', 12), stripeTex('#1e3a78', '#f7f0de', 12), stripeTex('#2d7a4a', '#f7f0de', 12)];
   const boards = [['OPEN', 'Curry of the day', 'Chips and gravy', 'Mugs of tea'], ['WALK IN', 'Skin fade', 'Hot towel shave', 'No appointment'], ['OPEN', 'Salt and pepper chips', 'Spring rolls', 'Cash or card']];
@@ -2848,7 +2848,7 @@ addEventListener('keydown', e => {
 $('#mDevW').addEventListener('input', () => { DEV.wave = clamp(Math.round(+$('#mDevW').value || 1), 1, 999); try { localStorage.setItem('refort.devWave', DEV.wave); } catch (e) { } $('#mPlay').textContent = `Defend the cliffs from wave ${DEV.wave}`; });
 $('#mDevOff').onclick = devOff;
 $('#mTree').onclick = () => { AU.init(); AU.ui(); openTree('menu'); };
-const VERSION = '4.11';
+const VERSION = '4.12';
 /* The notes that were held back for V3. They went out in the 3.0 entry of the update log; kept here as the dated record. */
 const V3_NOTES = [
   { t: '19 Dec 2026, 22:43', title: 'Torpedo support retired', items: ['The Torpedo support is gone from the support bar and the skill tree. Skill points spent on it are handed back, and the supports after it move up one key.'] },
@@ -2863,6 +2863,7 @@ const V3_NOTES = [
   { t: '19 Dec 2026, 23:09', title: 'Frame rate counter fixed', items: ['The counter is now measured against the real clock. It could never read below 20 fps before and read high whenever frames ran long. It also shows the average frame time, and turns amber under 50 fps and red under 30.'] },
 ];
 const CHANGELOG = [
+  {"v": "4.12", "t": "22 Dec 2026, 20:30", "title": "Forts and castles rebuilt", "items": ["All 26 forts have been remodelled, from the clifftop camp to the Eternal Refort, with proper battlements, gatehouses, arrow loops, slate roofs, stone bastions and gun batteries built into the cliff", "New high-resolution stone, brick, timber and metal, with moss, rain streaks, soft shadows in the corners, and snow or a wet shine when the weather turns", "Every main gun and turret has a new position on a raised gun drum, so they no longer cut through walls or each other, and they fire over the battlements", "Turrets now go for a boat they can hit cleanly before one hidden behind a wall or under the cliff", "Extra main guns have their own stone towers"]},
   {"v": "4.11", "t": "22 Dec 2026, 19:40", "title": "How to play", "items": ["New players now get a guide laid over their first game: picking a hero and a gun, firing, winning the wave, the skill tree, the Quartermaster and going back out for wave 2", "Nothing is paused or blocked by it, and it moves on by itself as you play. Skip it at any time", "Replay it whenever you like from How to play on the main menu", "The What's new panel and the tips during a run now fade away by themselves, so you no longer have to close them"]},
   {"v": "4.10", "t": "22 Dec 2026, 18:39", "title": "The icebreaker", "items": ["About half of all Flash freezes now bring an icebreaker, which cuts a channel across the frozen bay", "It drops shipping containers as it goes: click or tap them to pick them up before they sink"]},
   {"v": "4.09", "t": "22 Dec 2026, 17:35", "title": "The big freeze", "items": ["Flash freeze now freezes the whole sea, from the beach to the horizon, and holds every boat on it", "The ice spreads out from where you click, the waves lie still, and it breaks up into floes when it thaws"]},

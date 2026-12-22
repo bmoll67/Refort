@@ -164,14 +164,27 @@ function fortGround(sh) {
 function fortSky(dt) {
   if (!WX) return; // the weather and settings files load after the first frame is drawn
   FSU.uSnow.value = SEASON ? SEASON.uSnow.value : 0;
+  if (BASE.anim === 0 && FORT_HM.trim !== BASE.tier && HDS.on) { FORT_HM.trim = BASE.tier; fortTrim(); }
   const E = wxE(), rain = E && E.rain ? WX.a : 0; FSU.uWet.value += (rain - FSU.uWet.value) * Math.min(1, dt * (rain ? .5 : .08)); // walls wet quickly and dry slowly
   const q = SET.quality; FSU.uFAO.value = q === 'potato' || q === 'low' ? 0 : Math.pow(1 - BASE.anim, 4);
+}
+/* the height picture as numbers, 252 by 208 over the fort's ground: the red byte is the height above y = 12 in steps of 48 / 255 */
+function fortHeights() {
+  if (!FORT_HM.cpu) { FORT_HM.cpu = new Uint8Array(252 * 208 * 4); const rt = new THREE.WebGLRenderTarget(252, 208); fortHeightDraw(rt); renderer.readRenderTargetPixels(rt, 0, 0, 252, 208, FORT_HM.cpu); rt.dispose(); }
+  return FORT_HM.cpu;
+}
+/* clears the grass, flowers and gorse that would poke through whatever has been built, and puts them back if it goes */
+function fortTrim() {
+  const c = fortHeights(), B = FSU.uFBox.value, m = new THREE.Matrix4(), z = new THREE.Matrix4().makeScale(0, 0, 0);
+  const built = (x, y, r) => { for (let j = Math.floor((y - r - B.y) / B.w * 208), j1 = Math.floor((y + r - B.y) / B.w * 208); j <= j1; j++) for (let i = Math.floor((x - r - B.x) / B.z * 252), i1 = Math.floor((x + r - B.x) / B.z * 252); i <= i1; i++) if (i >= 0 && j >= 0 && i < 252 && j < 208 && c[(j * 252 + i) * 4]) return true; return false; };
+  for (const [im, rad] of HDS.trim) { const a0 = im.userData.home || (im.userData.home = im.instanceMatrix.array.slice()); let ch = false;
+    for (let i = 0; i < im.count; i++) { const x = a0[i * 16 + 12], y = a0[i * 16 + 14]; if (x < B.x || y < B.y || x > B.x + B.z || y > B.y + B.w) continue; im.setMatrixAt(i, built(x, y, rad) ? z : m.fromArray(a0, i * 16)); ch = true; }
+    if (ch) im.instanceMatrix.needsUpdate = true; }
 }
 /* whether a turret at wp has a straight line to a boat at (x, z), or whether walls, towers or another gun's drum are in the way.
    Reads a small copy of the height picture, made the first time it is asked for after a build */
 function fortClear(wp, h, x, z) {
-  const W = 252, H = 208, B = FSU.uFBox.value; let c = FORT_HM.cpu;
-  if (!c) { c = FORT_HM.cpu = new Uint8Array(W * H * 4); const rt = new THREE.WebGLRenderTarget(W, H); fortHeightDraw(rt); renderer.readRenderTargetPixels(rt, 0, 0, W, H, c); rt.dispose(); }
+  const W = 252, H = 208, B = FSU.uFBox.value, c = fortHeights();
   const dx = x - wp.x, dz = z - wp.z, L = Math.hypot(dx, dz), y0 = wp.y + h, sl = (1 - y0) / L; // the shot falls from the muzzle to just above the water
   for (let d = 2.2; d < L; d += .5) { const y = y0 + sl * d; if (y < CLIFF + .3) break; const i = Math.floor((wp.x + dx / L * d - B.x) / B.z * W), j = Math.floor((wp.z + dz / L * d - B.y) / B.w * H); if (i < 0 || j < 0 || i >= W || j >= H) break; if (12 + c[(j * W + i) * 4] / 255 * 48 > y + .1) return false; }
   return true;

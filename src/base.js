@@ -20,6 +20,7 @@ const PLAT = 1.6; // guns stand on a drum this far above a tower's roof, so they
   /* corbel: a quarter-round bracket, 1 wide, 1 high and 1 deep, its top at y = 0 and its back at z = 0 */
   { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(1, 0); s.lineTo(1, -.3); s.quadraticCurveTo(.9, -.52, .55, -.58); s.quadraticCurveTo(.45, -.9, 0, -1); s.closePath(); const g = ext(s, 1); g.translate(0, 0, -.5); g.rotateY(-Math.PI / 2); G2.corbel = g; }
 }
+G2.rivet = new THREE.SphereGeometry(.5, 6, 4);
 MT.pane = std({ color: 0x141c22, roughness: .16, metalness: .5 });
 const tileSize = (mat, ts) => (mat.userData && mat.userData.ts) || ts || 2.4;
 /* adds quads to a merger: v is a list of [p0, p1, p2, p3, uv0..uv3], corners anticlockwise seen from outside; nrm gives each corner's normal (flat when left out) */
@@ -372,8 +373,8 @@ const TIERS = [
   { name: 'Sandbag outpost', hp: 150, gun: [0, .62, -4.6], slots: [[7.5, 7.46, -10.5]] },
   { name: 'Timber fort', hp: 230, gun: [0, 1.4, -4.4], slots: [[-12.5, 7.92, -3.6], [12.5, 7.92, -3.6]] },
   { name: 'Stone keep', hp: 340, gun: [0, 4.7, -4], slots: [[-13.4, 8.63, -4.6], [13.4, 8.63, -4.6], [0, 13.63, -16.2]] },
-  { name: 'Curtain walls', hp: 480, gun: [0, 6.7, -3.6], slots: [[-15, 11.8, -3.9], [15, 11.8, -3.9], [-2.7, 16.63, -15.7], [2.7, 16.63, -15.7]] },
-  { name: 'Castle Refort', hp: 680, gun: [0, 5.3, -3.5], slots: [[-13, 15.8, -9.6], [13, 15.8, -9.6], [-2.9, 20.63, -17.2], [2.9, 20.63, -17.2], [-19, 9.4, -5.6], [19, 9.4, -5.6]] },
+  { name: 'Curtain walls', hp: 480, gun: [0, 6.7, -3.6], slots: [[-15, 11.8, -3.9], [15, 11.8, -3.9], [-3.7, 16.63, -15.7], [3.7, 16.63, -15.7]] },
+  { name: 'Castle Refort', hp: 680, gun: [0, 5.3, -3.5], slots: [[-13, 15.8, -9.6], [13, 15.8, -9.6], [-4.1, 20.63, -17.6], [4.1, 20.63, -17.6], [-19, 9.4, -5.6], [19, 9.4, -5.6]] },
 ];
 const BUILD = [
   k => { fieldCamp(k); },
@@ -420,7 +421,7 @@ const BUILD = [
     // a lean-to stable against the north wall
     for (let i = 0; i < 5; i++) k.box(MT.wood, -11 + i * 2.6, Y + 1.1, -26.2, .18, 2.2, .18, 0, 0x74624d); mbox(k.M, FS.oak, -5.8, Y + 1.1, -29.2, 10.6, 2.2, .14); mrun(k.M, FS.shake, -11.4, -29.3, -.2, -29.3, 0, 1, [[3.6, Y + 2], [3.6, Y + 2.12], [0, Y + 3.3]], { v: 0, caps: true });
     well(k, 7, -24); fieldCampLite(k);
-    barrel(k, 9, Y, -9); barrel(k, 9.9, Y, -9.4); crate(k, 8, Y, -8, 1);
+    barrel(k, 9, Y, -11.6); barrel(k, 9.9, Y, -12); crate(k, 8, Y, -10.8, 1);
     stairsTo(k, 0, -11.6, 4.2, 0);
   },
   k => {
@@ -433,12 +434,12 @@ const BUILD = [
     roundTower(k, -15, -31, Y, 3, 10, { roof: 'cone', slits: 6 }); roundTower(k, 15, -31, Y, 3, 10, { roof: 'cone', slits: 6 });
     gatehouse(k, 15.3, -17.7, Y, 2.2, 9, 3.2, 4);
     sqTower(k, 0, -19, Y, 11, 11, 15, { gun: true, corbel: true, band: .4, plinth: true, pilaster: true });
-    keepDetails(k, 0, -19, 11, 11, 15, 4); for (const s of [-1, 1]) gunDrum(k, s * 2.7, -15.7, Y + 15.03, 1.6, PLAT, null, true);
+    keepDetails(k, 0, -19, 11, 11, 15, 4); for (const s of [-1, 1]) gunDrum(k, s * 3.7, -15.7, Y + 15.03, 1.6, PLAT, null, true);
     makeFlagPole(k, -4, Y + 15, -23, 5);
     bastion(k, 0, -3.9, 3.3, 6.2);
     hall(k, -9, -24.5, 5, 7, 4.2);
     well(k, 9.5, -26); fieldCampLite(k);
-    shotPile(k, 6, Y, -8); shotPile(k, -6, Y, -8);
+    shotPile(k, 3.4, Y, -9.4); shotPile(k, -3.4, Y, -9.4);
     for (const x of [-9, 9]) stairsTo(k, x, -11.9, 6, 0);
   },
   k => {
@@ -461,9 +462,9 @@ const BUILD = [
     gatehouse(k, 13.4, -20.6, Y, 2, 11, 3, 5);
     // great keep: Norman, with clasping buttresses, open gun turrets to the sea and roofed ones behind
     sqTower(k, 0, -21, Y, 12, 12, 19, { gun: true, corbel: true, band: .35, plinth: true, pilaster: true });
-    keepDetails(k, 0, -21, 12, 12, 19, 5); for (const s of [-1, 1]) gunDrum(k, s * 2.9, -17.2, Y + 19.03, 1.6, PLAT, null, true);
+    keepDetails(k, 0, -21, 12, 12, 19, 5); for (const s of [-1, 1]) gunDrum(k, s * 4.1, -17.6, Y + 19.03, 1.6, PLAT, null, true);
     for (const s of [-1, 1]) { roundTower(k, s * 6, -15, Y + 15.5, 1.3, 3.2, { hang: true, slits: 3, low: true }); roundTower(k, s * 6, -27, Y + 15.5, 1.3, 5.2, { hang: true, roof: 'cone', tall: 2.8, slits: 3, flagMat: MT.flag }); }
-    makeFlagPole(k, 0, Y + (t >= 11 ? 23.4 : 19), t >= 11 ? -26.3 : -23.5, 7, true);
+    makeFlagPole(k, 0, Y + (t >= 11 ? 23.4 : 19), t >= 11 ? -25.6 : -23.5, 7, true);
     bastion(k, 0, -4.1, 3.6, 4.8);
     // inner buildings
     hall(k, -9.4, -15.8, 3.8, 4.6, 3.6); hall(k, 9.2, -26.6, 3.6, 4.6, 3.4);
