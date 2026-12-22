@@ -1,9 +1,15 @@
-/* ================= Update 6 (dev only): the rolling sea =================
+/* ================= Update 6: the rolling sea =================
    A swell that comes in from the Channel, bends round to meet the beach, steepens, breaks and runs up the shingle.
    The height of the water is one formula, written once in JS (s6Height, which everything afloat asks through waveH) and once in
    GLSL (S6_GLSL, which shapes the mesh on the graphics card). Both read the same numbers in S6W, so a boat always sits on the
    water that is drawn. Phases run towards the shore: a crest is where the phase of the first wave passes a quarter turn. */
-const v6On = () => devSave() && lsGet('refort.v6sea') !== '0';
+const v6On = () => v6Go('refort.v6sea') && (SET.sea === 'new' || (SET.sea !== 'old' && SET.quality !== 'low' && lsGet('refort.v6slow') !== '1'));
+/* Automatic: if the game keeps running below 22 frames a second during a wave, the lighter calm sea takes over and stays until the player picks a sea in Settings */
+function s6Watch(dt) {
+  if (!S6.on || SET.sea !== 'auto' || GAME.state !== 'wave' || document.hidden || !FPS || !FPS.v) return;
+  S6.slow = clamp((S6.slow || 0) + (FPS.v < 22 ? 1 : -1.5) * Math.min(dt, .5), 0, 10); if (S6.slow < 10) return;
+  S6.slow = 0; lsSet('refort.v6slow', '1'); bannerText('Switched to the calm sea', 'It runs faster on this device. You can change it back in Settings');
+}
 var S6 = { on: false, m: null, amp: 1, amp0: 1, size: 1, ph: new Float32Array(8), U: null, uWet: { value: 0 } };
 try { S6.size = +(lsGet('refort.v6size') || 1) || 1; } catch (e) { }
 /* [height, k across, k towards the shore, speed, fade from z, fade to z]: 46 m, 31 m, 17 m and 9.5 m long */
@@ -270,6 +276,7 @@ function s6Tide(t, dt) {
 }
 function s6Update(t, dt) {
   if (!S6 || !S6.ready) return false; // the world is drawn once while the page is still loading
+  { const n = performance.now(); s6Watch(S6.wt ? (n - S6.wt) / 1000 : 0); S6.wt = n; }
   const w = s6Want(); if (w !== S6.on) s6Set(w); if (!w) return false;
   s6Tide(t, dt || 0); const U = S6.U; U.uAmp.value = S6.amp; for (let i = 0; i < 4; i++) { const g = DPH && DPH.rings[i]; if (g) U.uRg.value[i].set(g.x, g.z, g.a, g.t); else U.uRg.value[i].z = 0; } U.uT.value = t % 5000; U.uStorm.value = S6.st; U.uGl.value = Math.pow(clamp(sun.intensity / 2.4, 0, 1.1), 2); U.uTint.value.copy(SEA.m.material.color);
   { const L = typeof MAEL !== 'undefined' && MAEL ? MAEL.list : []; for (let i = 0; i < 4; i++) { const M = L[i]; if (M) U.uHoles.value[i].set(M.x, M.z, M.R * .86, 1); else U.uHoles.value[i].w = 0; } }
@@ -279,7 +286,7 @@ function s6Update(t, dt) {
 }
 /* ---------- the dev panel ---------- */
 function v6Dev(sel, num, row) {
-  return '<h3>Update 6 <span class="hst">(dev only)</span></h3>' + row('Skill tree', sel('v6tree', [['1', 'Reveals as you unlock'], ['0', 'Whole tree, to compare']], lsGet('refort.v6tree') === '0' ? '0' : '1')) + row('Sea', sel('v6sea', [['1', 'New rolling sea'], ['0', 'Old sea, to compare']], lsGet('refort.v6sea') === '0' ? '0' : '1')) + row('Swell', sel('v6size', [['.5', 'Calm'], ['1', 'Normal'], ['1.5', 'Heavy'], ['2.1', 'Storm']], String(S6.size).replace(/^0/, '')))
+  return '<h3>Update 6 <span class="hst">(live for everyone, switch back here to compare)</span></h3>' + row('Skill tree', sel('v6tree', [['1', 'Reveals as you unlock'], ['0', 'Whole tree, to compare']], lsGet('refort.v6tree') === '0' ? '0' : '1')) + row('Sea', sel('v6sea', [['1', 'New rolling sea'], ['0', 'Old sea, to compare']], lsGet('refort.v6sea') === '0' ? '0' : '1')) + row('Swell', sel('v6size', [['.5', 'Calm'], ['1', 'Normal'], ['1.5', 'Heavy'], ['2.1', 'Storm']], String(S6.size).replace(/^0/, '')))
     + `<div class="row"><div class="note">Weather and season move the swell too. ${POTATO ? 'Potato quality always keeps the old sea.' : ''}</div></div>`;
 }
 function v6DevWire(e) {

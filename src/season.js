@@ -26,11 +26,11 @@ function seasonPaint(L) {
   SEASON.uSnow.value = L.snow;
 }
 /* snow lies on the clifftop: the grass shader fades to white with uSnow */
-for (const g of WM.grass) g.material.onBeforeCompile = sh => { sh.uniforms.uSnow = SEASON.uSnow;
+for (const g of WM.grass) g.material.onBeforeCompile = sh => { sh.uniforms.uSnow = SEASON.uSnow; if (typeof fortGround === 'function') fortGround(sh);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.85,.92)*(.8+.6*dot(diffuseColor.rgb,vec3(.33))),uSnow*.92);'); };
 for (const g of WM.grass) { g.material.customProgramCacheKey = () => 'grassSnow'; g.material.needsUpdate = true; }
 /* the sand paths and the fort's yard get a lighter dusting, so they still read as paths */
-for (const g of WM.sand || []) { g.material.onBeforeCompile = sh => { sh.uniforms.uSnow = SEASON.uSnow;
+for (const g of WM.sand || []) { g.material.onBeforeCompile = sh => { sh.uniforms.uSnow = SEASON.uSnow; if (typeof fortGround === 'function') fortGround(sh);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.93),uSnow*.62);'); };
   g.material.customProgramCacheKey = () => 'sandSnow'; g.material.needsUpdate = true; }
 

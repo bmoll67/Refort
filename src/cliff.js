@@ -80,7 +80,7 @@ function makeCliffPit(n, lvl) {
   const rows = 2 + (lvl > 0 ? 1 : 0) + (lvl > 1 ? 1 : 0), a0 = -2.15, a1 = 2.15;
   for (let row = 0; row < rows; row++) { const rad = 3.45 - row * .07, m = Math.round((a1 - a0) * rad / .95);
     for (let i = 0; i <= m; i++) { const a = a0 + (i + (row % 2) * .5) / m * (a1 - a0); if (a > a1) continue; if (row >= 2 && Math.abs(a) < .5) continue; /* a dip to fire through */
-      k.add(G.bag, MT.bag, Math.sin(a) * rad, .44 + row * .38, Math.cos(a) * rad, 1.0, .44, .6, srr(-.05, .05), a + Math.PI / 2, 0, bagC[Math.floor(srnd() * 4)]); } }
+      k.add(G.bag, MT.bag, Math.sin(a) * rad, .44 + row * .38, Math.cos(a) * rad, 1.0, .44, .6, srr(-.05, .05), a, 0, bagC[Math.floor(srnd() * 4)]); } }
   for (const sx of [-1, 1]) k.add(G.box, MT.wood, sx * 2.9, .75, -2.05, .16, 1.1, .16, 0, 0, 0, 0x8a6a44); /* revetting posts at the ends of the parapet */
   /* duckboards and a step at the entrance */
   for (let i = 0; i < 5; i++) k.add(G.box, MT.wood, -.8 + i * .4, .28, -3.1, .32, .06, 1.5, 0, srr(-.03, .03), 0, 0xa58a62);

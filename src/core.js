@@ -33,6 +33,9 @@ const V4_MIDRUN = (() => { try { const d = JSON.parse(lsGet('refort.run.v1')); r
 if (V4_GO && !V4_MIDRUN && lsGet('refort.v4seen') !== '1') { lsSet('refort.v4seen', '1'); lsSet('refort.v4hold', null); } /* nothing in progress: straight on to 4.0 */
 const V4_ASK = V4_GO && lsGet('refort.v4seen') !== '1' && V4_MIDRUN > 0, V4_HOLD = V4_GO && lsGet('refort.v4hold') === '1';
 const v4On = () => devSave() || (V4_GO && !V4_ASK && !V4_HOLD);
+/* Update 6: the rolling sea, the skill tree that reveals itself and the pet dragon. The developer panel can still switch each one back to compare */
+const V6_LIVE = true;
+const v6Go = k => devSave() ? lsGet(k) !== '0' : V6_LIVE && v4On();
 const UNLOCKS = { air: { wave: 10, name: 'The airfield and its aircraft' }, navy: { wave: 15, name: 'The Harbour master and the navy' }, cliff: { wave: 20, name: 'Cliff defence: turret slots along the clifftop' } };
 function devSave() { try { return localStorage.getItem('refort.dev') === '1'; } catch (e) { return false; } }
 /* save.best (the most waves survived in a run) counts as well, for players who were past a wave before save.cleared was kept */
@@ -40,7 +43,7 @@ function unlocked(k) { return devSave() || (V3_LIVE && Math.max(save.cleared | 0
 // player settings (see settings.js for the menu)
 /* Potato quality (settings.js): the lowest graphics tier, for really slow computers. Read all over the game to thin out the work */
 var POTATO = false, POTATO_F = 0;
-const SET_DEF = { crit: true, critN: 10, slow: .1, quality: 'high', fx: 1, shake: true, vol: 1, music: .5, voice: true, sens: 1, invY: false, ft: true, fps: false };
+const SET_DEF = { sea: 'auto', crit: true, critN: 10, slow: .1, quality: 'high', fx: 1, shake: true, vol: 1, music: .5, voice: true, sens: 1, invY: false, ft: true, fps: false };
 var SET = Object.assign({}, SET_DEF); try { const sv = JSON.parse(localStorage.getItem('refort.settings') || '{}'); if (sv.slow && !sv.sv) sv.slow = { .35: .2, .2: .1, .1: .05 }[sv.slow] || sv.slow; /* slow motion got slower in v1.46 */ Object.assign(SET, sv); } catch (e) { }
 SET.sv = 2;
 var KC = { on: false, slow: 1 }; // critical-hit camera state

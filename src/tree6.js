@@ -2,7 +2,7 @@
    Only what you own and the next skill along each path are on the board. Each slice is drawn just big enough for the skills you can
    see in it, and grows out to its full size as you unlock more. Names, prices and ids are untouched: this is only how the tree is shown. */
 var T6 = { br: [], nd: new Map(), raf: 0, open: false, intro: false, cam: null, fx: [] };
-function t6On() { return V4TREE && devSave() && lsGet('refort.v6tree') !== '0'; }
+function t6On() { return V4TREE && v6Go('refort.v6tree'); }
 function t6Init() { if (T6.all) return; T6.all = BR.map((_, bi) => NODES.filter(n => n.br === bi)); for (const n of NODES) { n.r0 = Math.hypot(n.p[0], n.p[1]); n.an = Math.atan2(n.p[1], n.p[0]); const m = -Math.PI / 2 + n.br * TAU / NB; n.off = Math.atan2(Math.sin(n.an - m), Math.cos(n.an - m)); } }
 function t6Own(id) { return save.owned.includes(id); }
 function t6Vis(n) { return !t6On() || !n.req || t6Own(n.id) || t6Own(n.req); }

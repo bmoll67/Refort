@@ -109,6 +109,7 @@ const SET_ROWS = [
   ]],
   ['Graphics', [
     ['quality', 'Quality', 'Lower settings render fewer pixels and switch shadows off, for older phones and laptops. Potato is the last resort for really slow computers: a blocky picture, far fewer particles, a thin crowd, still flags and a sea that moves in steps.', [['potato', 'Potato'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]],
+    ['sea', 'Sea', 'Rolling has real waves that break on the shore. Calm is flatter and runs faster. Automatic starts with rolling, and moves to calm on Low quality or if your device struggles.', [['auto', 'Automatic'], ['new', 'Rolling'], ['old', 'Calm']]],
     ['fx', 'Effects', 'Amount of smoke, spray and debris particles.', [[.5, 'Reduced'], [1, 'Full']]],
     ['shake', 'Screen shake', 'Camera shake from big guns and explosions.', [[true, 'On'], [false, 'Off']]],
     ['ft', 'Floating numbers', 'Coin and damage pop-ups over the sea.', [[true, 'On'], [false, 'Off']]],
@@ -133,7 +134,7 @@ function renderSettings() {
 var SET_FROM = '';
 function openSettings() { SET_FROM = GAME.state; if (GAME.state === 'wave') togglePause(); renderSettings(); $('#settings').classList.remove('hide'); AU.ui(); }
 function closeSettings() { $('#settings').classList.add('hide'); saveSettings(); if (SET_FROM === 'wave' && GAME.state === 'paused') togglePause(); SET_FROM = ''; }
-$('#setBody').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; SET[b.dataset.k] = JSON.parse(b.dataset.v); saveSettings(); applySettings(); renderSettings(); AU.ui(); });
+$('#setBody').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; SET[b.dataset.k] = JSON.parse(b.dataset.v); if (b.dataset.k === 'sea' || b.dataset.k === 'quality') lsSet('refort.v6slow', null); saveSettings(); applySettings(); renderSettings(); AU.ui(); });
 $('#setClose').onclick = closeSettings;
 /* wipe every bit of progress: two taps, the second within 4 seconds, then a fresh start */
 $('#setWipe').onclick = () => {

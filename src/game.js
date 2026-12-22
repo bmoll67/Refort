@@ -961,26 +961,31 @@ function updateProj(dt) {
 // ================= turrets =================
 /* turret targeting preference, picked per turret in the Quartermaster */
 const TAIM = [['shore', 'Nearest the shore'], ['big', 'Largest'], ['small', 'Smallest'], ['weak', 'Weakest'], ['boss', 'Bosses first'], ['rand', 'Random boat']];
+const turretSees = (t, wp, b) => typeof fortClear !== 'function' || !t.m || fortClear(wp, (t.m.pitch ? t.m.pitch.position.y : 1) * t.m.g.scale.y, b.x, b.z);
 function turretPick(t, wp, range) {
   if (t.aim === 'near') t.aim = 'shore'; /* old Closest option, merged into Nearest the shore */
-  const mode = t.aim || 'shore'; let tg = null, best = 1e9;
+  const mode = t.aim || 'shore'; let tg = null, best = Infinity;
+  /* a boat hidden behind the fort's own walls, or tucked under the cliff, waits its turn while there is one this gun can hit cleanly. Rockets climb over everything */
+  const hid = b => t.type !== 'rocket' && !turretSees(t, wp, b);
   if (mode === 'rand') { /* 2.21: a random boat in range, kept until it sinks or leaves range so the turret doesn't twitch */
     const ok = b => b && !b.dead && b.state === 'go' && Math.hypot(b.x - wp.x, b.z - wp.z) < range;
     if (ok(t.rndT)) return t.rndT;
-    const c = boats.filter(ok); t.rndT = c.length ? c[(R() * c.length) | 0] : null; return t.rndT;
+    const c0 = boats.filter(ok), c1 = c0.filter(b => !hid(b)), c = c1.length ? c1 : c0; t.rndT = c.length ? c[(R() * c.length) | 0] : null; return t.rndT;
   }
   if (mode === 'boss') { /* 2.37: the boss nearest this turret; with no boss in range, the boat nearest this turret, leaning away from boats other turrets are already on */
     for (const b of boats) {
       if (b.state !== 'go') continue; const d = Math.hypot(b.x - wp.x, b.z - wp.z); if (d >= range) continue;
       let sc = d;
       if (b.T.boss) sc -= 1e6; else for (const o of RUN.turrets.concat(RUN.cliff || [])) if (o && o !== t && o.tg === b) sc += range * .25;
+      if (hid(b)) sc += 1e5;
       if (sc < best) { best = sc; tg = b; }
     }
     return tg;
   }
   for (const b of boats) {
     if (b.state !== 'go') continue; const d = Math.hypot(b.x - wp.x, b.z - wp.z); if (d >= range) continue;
-    const sc = mode === 'big' ? -b.maxhp + b.z * .001 : mode === 'small' ? b.maxhp + b.z * .001 : mode === 'weak' ? b.hp + b.z * .001 : b.z;
+    let sc = mode === 'big' ? -b.maxhp + b.z * .001 : mode === 'small' ? b.maxhp + b.z * .001 : mode === 'weak' ? b.hp + b.z * .001 : b.z;
+    if (sc < best && hid(b)) sc += 1e12;
     if (sc < best) { best = sc; tg = b; }
   }
   return tg;
@@ -999,7 +1004,7 @@ function updateTurrets(dt) {
     t.cd = (t.cd || 0) - dt;
     if (!t.tg || t.tg.dead || (t.tg.state !== 'go' && t.tg.state !== 'retreat') || Math.hypot(t.tg.x - wp.x, t.tg.z - wp.z) > range) {
       t.tg = turretPick(t, wp, range);
-    } else if ((t.aim || 'shore') !== 'shore' && (t.rt = (t.rt || 0) - dt) <= 0) { t.rt = .5; t.tg = turretPick(t, wp, range) || t.tg; } // other preferences re-check twice a second
+    } else if ((t.rt = (t.rt || 0) - dt) <= 0) { t.rt = .5; if ((t.aim || 'shore') !== 'shore' || (t.type !== 'rocket' && !turretSees(t, wp, t.tg))) t.tg = turretPick(t, wp, range) || t.tg; } // other preferences re-check twice a second, and so does a gun whose boat has slipped behind a wall
     if (!t.tg) return;
     const b = t.tg, lead = t.type === 'cannon' ? Math.hypot(b.x - wp.x, b.z - wp.z) / 90 : 0;
     const tx = b.x + b.vx * lead, tz = b.z + b.vz * lead;
@@ -1323,7 +1328,7 @@ if (HDG) {
   { const cx = -31, bz = -18.5, w = 8.5; for (const sx of [-1, 1]) { mesh(G.cyl, wood, cx + sx * w / 2, Y + 2.3, bz, .14, 4.6, .14, 0, 0, 0, grp); mesh(G.sph, matC(0xd9a63a, { metalness: .7, roughness: .3 }), cx + sx * w / 2, Y + 4.68, bz, .2, .2, .2, 0, 0, 0, grp); }
     const t = signTex(1024, 160, 'COME ON ENGLAND', { bg: '#f7f3ea', fg: '#c8202f', border: '#c8202f', size: .6, font: 'Arial Black, Impact, sans-serif', weight: 900 });
     mesh(new THREE.PlaneGeometry(w - .3, 1.3), new THREE.MeshStandardMaterial({ map: t, roughness: .8, side: THREE.DoubleSide }), cx, Y + 3.7, bz, 1, 1, 1, 0, 0, 0, grp);
-    for (const sx of [-1, 1]) { const px = cx + sx * 12, pz = -6; mesh(G.cyl, wood, px, Y + 1.7, pz, .12, 3.4, .12, 0, 0, 0, grp); bunting(cx + sx * w / 2, Y + 4.5, bz, px, Y + 3.35, pz, 16); } }
+    for (const sx of [-1, 1]) { const px = cx + (sx < 0 ? -12 : 7.5), pz = sx < 0 ? -6 : -7.5; /* clear of the corner tower */ mesh(G.cyl, wood, px, Y + 1.7, pz, .12, 3.4, .12, 0, 0, 0, grp); bunting(cx + sx * w / 2, Y + 4.5, bz, px, Y + 3.35, pz, 16); } }
   /* by each shop: a picnic table under a parasol and an A-board */
   const stripes = [stripeTex('#c8202f', '#f7f0de', 12), stripeTex('#1e3a78', '#f7f0de', 12), stripeTex('#2d7a4a', '#f7f0de', 12)];
   const boards = [['OPEN', 'Curry of the day', 'Chips and gravy', 'Mugs of tea'], ['WALK IN', 'Skin fade', 'Hot towel shave', 'No appointment'], ['OPEN', 'Salt and pepper chips', 'Spring rolls', 'Cash or card']];
@@ -2844,7 +2849,7 @@ addEventListener('keydown', e => {
 $('#mDevW').addEventListener('input', () => { DEV.wave = clamp(Math.round(+$('#mDevW').value || 1), 1, 999); try { localStorage.setItem('refort.devWave', DEV.wave); } catch (e) { } $('#mPlay').textContent = `Defend the cliffs from wave ${DEV.wave}`; });
 $('#mDevOff').onclick = devOff;
 $('#mTree').onclick = () => { AU.init(); AU.ui(); openTree('menu'); };
-const VERSION = '4.11';
+const VERSION = '6.0';
 /* The notes that were held back for V3. They went out in the 3.0 entry of the update log; kept here as the dated record. */
 const V3_NOTES = [
   { t: '19 Dec 2026, 22:43', title: 'Torpedo support retired', items: ['The Torpedo support is gone from the support bar and the skill tree. Skill points spent on it are handed back, and the supports after it move up one key.'] },
@@ -2859,6 +2864,7 @@ const V3_NOTES = [
   { t: '19 Dec 2026, 23:09', title: 'Frame rate counter fixed', items: ['The counter is now measured against the real clock. It could never read below 20 fps before and read high whenever frames ran long. It also shows the average frame time, and turns amber under 50 fps and red under 30.'] },
 ];
 const CHANGELOG = [
+  {"v": "6.0", "t": "22 Dec 2026, 20:54", "title": "The rolling sea", "items": ["The sea now rolls in from the Channel, rises, breaks on the shore and rocks the boats. Weather and seasons change the swell. If your device struggles it moves to a calmer sea, and you can choose either in Settings", "A pet dragon. From wave 2 a glowing egg can drift in: click or tap it to claim it, feed it once a round, and after eight rounds it hatches. It grows by eating the gulls you shoot, and once full grown it burns boats and drops them on each other. It is yours for good, even after a lost run", "The skill tree starts small and opens up as you unlock skills, instead of showing all 434 at once. Everything you already own is kept", "All 26 forts have been remodelled, from the clifftop camp to the Eternal Refort, with proper battlements, gatehouses, arrow loops, slate roofs, stone bastions and gun batteries built into the cliff", "New high-resolution stone, brick, timber and metal, with moss, rain streaks, soft shadows in the corners, and snow or a wet shine when the weather turns", "Every main gun and turret has a new position on a raised gun drum, so they no longer cut through walls or each other, and they fire over the battlements", "Turrets now go for a boat they can hit cleanly before one hidden behind a wall or under the cliff", "Extra main guns have their own stone towers"]},
   {"v": "4.11", "t": "22 Dec 2026, 19:40", "title": "How to play", "items": ["New players now get a guide laid over their first game: picking a hero and a gun, firing, winning the wave, the skill tree, the Quartermaster and going back out for wave 2", "Nothing is paused or blocked by it, and it moves on by itself as you play. Skip it at any time", "Replay it whenever you like from How to play on the main menu", "The What's new panel and the tips during a run now fade away by themselves, so you no longer have to close them"]},
   {"v": "4.10", "t": "22 Dec 2026, 18:39", "title": "The icebreaker", "items": ["About half of all Flash freezes now bring an icebreaker, which cuts a channel across the frozen bay", "It drops shipping containers as it goes: click or tap them to pick them up before they sink"]},
   {"v": "4.09", "t": "22 Dec 2026, 17:35", "title": "The big freeze", "items": ["Flash freeze now freezes the whole sea, from the beach to the horizon, and holds every boat on it", "The ice spreads out from where you click, the waves lie still, and it breaks up into floes when it thaws"]},
