@@ -1208,9 +1208,9 @@ function flatAt(x, z) {
 }
 var ICE = { on: false, m: null, k: 0, t: 0, T: 0, x: 0, z: 0 }; // Flash freeze (ice.js): k is how still the sea is, 1 when frozen
 function waveH(x, z, t) {
-  if (typeof S6 !== 'undefined' && S6 && S6.on) return s6Height(x, z); // Update 6: the rolling sea has its own height
+  if (typeof S6 !== 'undefined' && S6 && S6.on) return s6Height(x, z) + (DPH && DPH.rings.length ? dphRingH(x, z) : 0); // Update 6: the rolling sea has its own height
   const still = ICE ? 1 - ICE.k : 1; if (still <= 0) return 0;
-  return still * (.3 * Math.sin(x * .06 + t * 1.05) + .24 * Math.sin(z * .085 - t * 1.3 + x * .02) + .1 * Math.sin((x + z) * .21 + t * 2.1));
+  return still * (.3 * Math.sin(x * .06 + t * 1.05) + .24 * Math.sin(z * .085 - t * 1.3 + x * .02) + .1 * Math.sin((x + z) * .21 + t * 2.1) + (DPH && DPH.rings.length ? dphRingH(x, z) : 0));
 }
 
 /* handles on the big scenery meshes, so the seasons (V4) can re-colour them */
@@ -1941,12 +1941,12 @@ class Boat {
   }
   get pos() { return _v.set(this.x, this.y || 0, this.z); }
   damage(d, src) {
-    if (this.state !== 'go' && this.state !== 'retreat' && this.state !== 'cross') return 0;
+    if (this.state !== 'go' && this.state !== 'retreat' && this.state !== 'cross' && this.state !== 'toss') return 0;
     if (JF.on && JF.byAir && !JF.fuelGo) JF.fuelGo = true;
     if (this.T.boss) d *= RUN.mod.bossDmg;
     if (typeof v4Dmg === 'function') d *= v4Dmg(this, src); // V4: chilled hulls, the night watch, hero buffs
     if (typeof DOLP !== 'undefined' && DOLP.k === 'insta' && d > 0) d = Math.max(d, this.hp + 1); // dolphin perk: every hit sinks it
-    this.hp -= d; this.flash = .12;
+    this.hp -= d; this.flash = .12; this.lastSrc = src;
     if (typeof condHit === 'function') condHit(this, src, d); // V4: marks, shock, conduction, crossfire
     if (this.hp <= 0) { this.sink(); return d; }
     return d;
@@ -1963,6 +1963,7 @@ class Boat {
   update(dt, t) {
     this.t += dt;
     if (this.state === 'cross') return;
+    if (this.body) { dphPose(this, dt); return; } // thrown about by the dragon: it is a loose, solid thing until it settles (dragonphys.js)
     const T = this.T;
     if (this.flash > 0) this.flash -= dt;
     if (this.state === 'go' || this.state === 'retreat') {
@@ -2027,6 +2028,7 @@ class Boat {
       }
       if (this.mael && typeof maelPose === 'function') maelPose(this, t);
       if (this.krak && typeof krakPose === 'function') krakPose(this, t); // V4: in the Kraken's grip
+      if (this.unb > 0) dphBlend(this, dt); // settling after being thrown about
       // wake & spray
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
       const L = T.len * BOAT_S, sx = this.x - fx * L * .55, sz = this.z - fz * L * .55;
@@ -4738,7 +4740,7 @@ function killGull(g) {
   puff(p.x, p.y, p.z, 18, { sp0: 1, sp1: 5, up0: -1, up1: 3, l0: .8, l1: 1.6, s0: .5, s1: .3, r: 1, g: 1, b: 1, a: 1, grav: 3, drag: 1.5 });
   redMist(p.x, p.y, p.z, .7, false); u.bleed = true;
   u.dead = true; u.dt = 0; u.vy = 2; u.vx = rr(-3, 3);
-  RUN.gulls = (RUN.gulls || 0) + 1; RUN.coins += 1; SESSION.gull++; updKills();
+  RUN.gulls = (RUN.gulls || 0) + 1; RUN.coins += 1; SESSION.gull++; updKills(); if (typeof dragGull === 'function' && DRG) dragGull(g); // food for the dragon
   floatText(p.x, p.y + 1, p.z, 'Gull! +1', '#ffffff');
   AU.tone(1900, 700, .25, .12, 'triangle'); AU.tone(1500, 600, .2, .08, 'triangle', .08);
 }
@@ -6081,6 +6083,7 @@ cv.addEventListener('pointerdown', e => {
   if (JF.on && JF.kind === 'ship' && e.button !== 0) return; // in a ship the right button only swings the view; it never fires
   if (ZOOM.touches.size > 1) return;
   if (typeof dropClick === 'function' && e.button !== 2 && (document.pointerLockElement ? dropClick(innerWidth / 2, innerHeight / 2) : dropClick(e.clientX, e.clientY))) return; // V4: a click on a loot crate claims it and does not fire
+  if (!FPV.on && !GAME.sup && typeof dragClick === 'function' && e.button !== 2 && dragClick(e.clientX, e.clientY)) return; // the dragon, or its egg
   if (!FPV.on && !GAME.sup && typeof casinoHit === 'function' && window.REFORT.CASINO && casinoHit(e.clientX, e.clientY)) { openCasino(); return; }
   if (FPV.on) { if (e.button === 2) { FPV.zh = true; return; } fpvLock(); } else aimAt(e.clientX, e.clientY);
   if (GAME.sup && JF.on && JF.kind === 'ship') { const sp = typeof nvSeaAt === 'function' && nvSeaAt(e.clientX, e.clientY); if (sp) callSupport(GAME.sup, sp.x, sp.z); return; } /* sailing: the support lands where you click on the sea */
@@ -6103,7 +6106,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && GAM
 // ================= game events =================
 GAME.onSunk = b => {
   chainKill();
-  RUN.sunk++; if (b.T.boss) RUN.bossKills++; if (typeof dropFrom === 'function') dropFrom(b); if (typeof cheatSunk === 'function') cheatSunk(b); if (typeof v4Sunk === 'function') v4Sunk(b); GAME.cheer = Math.min(2, (GAME.cheer || 0) + (b.T.boss ? 2 : .5));
+  RUN.sunk++; if (typeof dragSunk === 'function') dragSunk(b); if (b.T.boss) RUN.bossKills++; if (typeof dropFrom === 'function') dropFrom(b); if (typeof cheatSunk === 'function') cheatSunk(b); if (typeof v4Sunk === 'function') v4Sunk(b); GAME.cheer = Math.min(2, (GAME.cheer || 0) + (b.T.boss ? 2 : .5));
   /* the kill chain pays: every boat in a chain is worth 10% more than the one before it (x1.1 for the second, x1.2 for the third...), up to x3 */
   const cm = Math.min(3, 1 + .1 * (CHAIN.n - 1));
   const g = Math.round(b.T.gold * RUN.mod.coins * (1 + RUN.wave * .03) * (RUN.wave > 5 ? Math.pow(1.12, RUN.wave - 5) : 1) * cm * (typeof v4Coins === 'function' ? v4Coins(b) : 1));
@@ -7010,6 +7013,7 @@ function frame() {
     GAME.endT -= dt; if (GAME.endT <= 0) { if (RUN.nukedW === RUN.wave && RUN.billW !== RUN.wave) usBill(); else openReport(); }
   }
   if (typeof seasonTick === 'function') seasonTick(dt, t);
+  if (typeof dragTick === 'function' && DRG) dragTick(dt, t);
   for (let i = boats.length - 1; i >= 0; i--) { boats[i].update(dt, t); if (boats[i].dead) boats.splice(i, 1); }
   updateProj(dt); if (typeof updateTrails === 'function') updateTrails(dt); updateTurrets(dt); if (typeof updateCrew === 'function') updateCrew(dt, GAME.time); updateSupports(dt); if (typeof updateMael === "function") updateMael(dt); updateMarine(dt); updateDolphins(dt); updateStains(dt); if (RUN) updateGold(dt); updateCrowd(GAME.time, dt); updateVans(GAME.time, dt); updateTrash(GAME.time, dt); updateRings(dt); updateRipples(dt); if (typeof updateArsenal === 'function') updateArsenal(dt); if (typeof updateNuke === 'function') updateNuke(dt); if (window.REFORT && window.REFORT.AIRF) updateAir(dt, GAME.time); if (window.REFORT && window.REFORT.CASINO) updateCasino(GAME.time, dt); if (typeof harbTick === 'function') harbTick(dt, GAME.time); updateBase(t, dt);
   // main gun aim
@@ -15285,6 +15289,7 @@ function v4Dev(sel, num, row) {
   if (typeof condDev === 'function') h += condDev(sel, num, row);
   if (typeof mistDev === 'function') h += mistDev(sel, num, row);
   if (typeof v6Dev === 'function') h += v6Dev(sel, num, row);
+  if (typeof dragDev === 'function') h += dragDev(sel, num, row);
   return h;
 }
 function v4DevWire(e) {
@@ -15295,6 +15300,7 @@ function v4DevWire(e) {
   if (typeof condDevWire === 'function') condDevWire(e);
   if (typeof mistDevWire === 'function') mistDevWire(e);
   if (typeof v6DevWire === 'function') v6DevWire(e);
+  if (typeof dragDevWire === 'function') dragDevWire(e);
   const td = e.querySelector('[data-dv="v4tod"]'); if (td) td.onchange = () => { daySet(td.value); };
   const s = e.querySelector('[data-dv="v4season"]'); if (s) s.onchange = () => { seasonSet(s.value); };
   e.querySelectorAll('[data-v4]').forEach(b => b.onclick = () => { const a = b.dataset.v4; if (a === 'berg') bergAdd(); else if (a === 'bergx') bergClear(); devPanel(); });
@@ -16234,8 +16240,8 @@ function condSteam(b) {
   for (const o of boats.slice()) if (condLive(o) && (o === b || Math.hypot(o.x - b.x, o.z - b.z) < 10 + o.r * .4)) { if (m.rxSteamSlow) o.stmT = 3; o.damage(o.maxhp * (condBig(o) ? .02 : .08) * f, 'steam'); }
 }
 /* ---- the run summary: who did the damage ---- */
-const DMG_GRP = { gun: 'gun', gunc: 'gun', echo: 'gun', main: 'gun', mg: 'mg', cshell: 'cannon', cskip: 'cannon', trocket: 'rocket', tesla: 'tesla', frost: 'frost', laser: 'laser', scald: 'laser', ballista: 'ballista', mine: 'mine', wx: 'wx', burn: 'react', arc: 'react', zap: 'react', steam: 'react', boom: 'react', oil: 'react', wrath: 'react', kraken: 'kraken', gull: 'call', chop: 'call', surge: 'call', nuke: 'call', lance: 'call', bow: 'call' };
-const DMG_NAME = { gun: ['Main gun', '#e0553b'], mg: ['Machine guns', '#e6a83a'], cannon: ['Cannons', '#c9b38a'], rocket: ['Rocket batteries', '#e88a4a'], tesla: ['Tesla coils', '#7ab8ff'], frost: ['Frost towers', '#bfeaff'], laser: ['Sun lances', '#ffd65a'], ballista: ['Great ballistas', '#b08a5a'], mine: ['Mines', '#8a9aa8'], wx: ['Weather', '#9fd0ff'], react: ['Fire and reactions', '#ff8a5a'], call: ['Call-ins', '#b98aff'], kraken: ['The Kraken', '#5ac8a8'], other: ['Aircraft, ships and everything else', '#8a94a8'] };
+const DMG_GRP = { gun: 'gun', gunc: 'gun', echo: 'gun', main: 'gun', mg: 'mg', cshell: 'cannon', cskip: 'cannon', trocket: 'rocket', tesla: 'tesla', frost: 'frost', laser: 'laser', scald: 'laser', ballista: 'ballista', mine: 'mine', wx: 'wx', burn: 'react', arc: 'react', zap: 'react', steam: 'react', boom: 'react', oil: 'react', wrath: 'react', kraken: 'kraken', dragon: 'dragon', gull: 'call', chop: 'call', surge: 'call', nuke: 'call', lance: 'call', bow: 'call' };
+const DMG_NAME = { gun: ['Main gun', '#e0553b'], mg: ['Machine guns', '#e6a83a'], cannon: ['Cannons', '#c9b38a'], rocket: ['Rocket batteries', '#e88a4a'], tesla: ['Tesla coils', '#7ab8ff'], frost: ['Frost towers', '#bfeaff'], laser: ['Sun lances', '#ffd65a'], ballista: ['Great ballistas', '#b08a5a'], mine: ['Mines', '#8a9aa8'], wx: ['Weather', '#9fd0ff'], react: ['Fire and reactions', '#ff8a5a'], call: ['Call-ins', '#b98aff'], kraken: ['The Kraken', '#5ac8a8'], dragon: ['Your dragon', '#ff7a3a'], other: ['Aircraft, ships and everything else', '#8a94a8'] };
 function condDmgHtml(o, title) {
   const L = Object.keys(o || {}).filter(k => o[k] >= 1).sort((a, b) => o[b] - o[a]); if (!L.length) return ''; const tot = L.reduce((a, k) => a + o[k], 0);
   return `<div class="dmgBy" style="margin:10px 0 4px;text-align:left"><div style="font:700 12px system-ui;letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin-bottom:5px">${title}</div>` + L.slice(0, 7).map(k => { const N = DMG_NAME[k] || DMG_NAME.other, pc = o[k] / tot * 100;
@@ -17369,7 +17375,7 @@ function s6Height(x, z) {
 }
 const _g = v => { const s = String(+v.toFixed(6)); return /[.e]/.test(s) ? s : s + '.'; };
 const S6_GLSL = `
-uniform float uAmp;uniform float uPh[8];
+uniform float uAmp;uniform float uPh[8];uniform vec4 uRg[4]; /* uRg: rings from a heavy splash (dragonphys.js): x, z, height, age */
 float s6ph0(vec2 p,float d){return ${_g(S6W[0].kx)}*p.x+${_g(S6W[0].kz)}*p.y-${_g(S6_SH * S6W[0].k * S6_L)}*exp(-max(d,-6.)/${_g(S6_L)})+uPh[0];}
 float s6run(float x){return 3.7*uAmp*(.72+.2*sin(x*.083+uPh[5])+.1*sin(x*.31-uPh[6]));}
 float s6T(float ph){return fract((ph-1.5707963)/6.2831853);}
@@ -17384,6 +17390,7 @@ float s6h(vec2 p,vec4 a){
   float o=1.-near*.72;
   ${[1, 2, 3].map(i => { const w = S6W[i]; return `h+=${_g(w.a)}*o*sin(${_g(w.kx)}*p.x+${_g(w.kz)}*p.y${i === 1 ? `-${_g(S6_SH * w.k * S6_L)}*exp(-max(d,-6.)/${_g(S6_L)})` : ''}+uPh[${i}])*(1.-smoothstep(${_g(w.f0)},${_g(w.f1)},p.y));`; }).join('\n  ')}
   h*=uAmp*(1.-.6*a.z);
+  for(int i=0;i<4;i++){vec4 g=uRg[i];if(g.z<=0.)continue;float rd=distance(p,g.xy)-3.-g.w*9.,rq=rd/(3.2+g.w*1.1);h+=g.z*exp(-g.w*.85-rq*rq)*cos(rd*.62)*min(1.,g.w*4.);}
   if(a.w>.5&&a.x<3.){float R=s6R(p,a.x),b=-${_g(S6_SL)}*a.x;h=max(h,mix(b-.3,b+.06+.1*smoothstep(-R,-R+2.,a.x),smoothstep(-R-.5,-R,a.x)));}
   return h;
 }`;
@@ -17433,7 +17440,7 @@ function s6FoamTex() {
 /* ---------- the water ---------- */
 function s6Material() {
   const K = WM.sky.material.uniforms;
-  S6.U = { uAmp: { value: 1 }, uPh: { value: S6.ph }, uT: { value: 0 }, uRip: { value: s6RippleTex() }, uFoam: { value: s6FoamTex() }, uTop: K.top, uMid: K.mid, uHor: K.hor, uSunD: K.sun, uTint: { value: new THREE.Color(1, 1, 1) }, uHoles: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uSt: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) }, uWk: { value: null }, uWkC: { value: new THREE.Vector4(0, 0, 1, 0) }, uSky: { value: 1 }, uGl: { value: 1 }, uStorm: { value: 0 } };
+  S6.U = { uAmp: { value: 1 }, uPh: { value: S6.ph }, uRg: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uT: { value: 0 }, uRip: { value: s6RippleTex() }, uFoam: { value: s6FoamTex() }, uTop: K.top, uMid: K.mid, uHor: K.hor, uSunD: K.sun, uTint: { value: new THREE.Color(1, 1, 1) }, uHoles: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uSt: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) }, uWk: { value: null }, uWkC: { value: new THREE.Vector4(0, 0, 1, 0) }, uSky: { value: 1 }, uGl: { value: 1 }, uStorm: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .2, metalness: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, S6.U);
@@ -17600,7 +17607,7 @@ function s6Tide(t, dt) {
 function s6Update(t, dt) {
   if (!S6 || !S6.ready) return false; // the world is drawn once while the page is still loading
   const w = s6Want(); if (w !== S6.on) s6Set(w); if (!w) return false;
-  s6Tide(t, dt || 0); const U = S6.U; U.uAmp.value = S6.amp; U.uT.value = t % 5000; U.uStorm.value = S6.st; U.uGl.value = Math.pow(clamp(sun.intensity / 2.4, 0, 1.1), 2); U.uTint.value.copy(SEA.m.material.color);
+  s6Tide(t, dt || 0); const U = S6.U; U.uAmp.value = S6.amp; for (let i = 0; i < 4; i++) { const g = DPH && DPH.rings[i]; if (g) U.uRg.value[i].set(g.x, g.z, g.a, g.t); else U.uRg.value[i].z = 0; } U.uT.value = t % 5000; U.uStorm.value = S6.st; U.uGl.value = Math.pow(clamp(sun.intensity / 2.4, 0, 1.1), 2); U.uTint.value.copy(SEA.m.material.color);
   { const L = typeof MAEL !== 'undefined' && MAEL ? MAEL.list : []; for (let i = 0; i < 4; i++) { const M = L[i]; if (M) U.uHoles.value[i].set(M.x, M.z, M.R * .86, 1); else U.uHoles.value[i].w = 0; } }
   { let i = 0; if (typeof MIST !== 'undefined') for (const S of MIST.st) if (i < 8 && S.y > -8) U.uSt.value[i++].set(S.x, S.z, 12.5, 1); for (; i < 8; i++) U.uSt.value[i].w = 0; }
   s6Wake(t, dt || 0); s6Spray(t, dt || 0);
@@ -17695,6 +17702,943 @@ function heroDevWire(e) {
     let x = 0, z = 100, n = 0; for (const o of boats) if (!o.dead && o.state === 'go' && o.z < 200) { x += o.x; z += o.z; n++; } if (n) { x /= n; z = (z - 100) / n; } if (k === 'brk') { brkClear(); iceCast(x, z, true); return; } ARS_SUP[k](x, k === 'lance' ? z - 40 : z); });
 }
 Object.assign(window.REFORT, { HERO, HEROES, heroUse, heroApply, heroArms });
+
+/* ================= The pet dragon: its models (egg, baby, adolescent, adult) =================
+   Nothing here is downloaded: each body is sculpted from soft blobs of muscle and bone (a distance field), wrapped in one unbroken skin,
+   and hung on a skeleton of 60-odd bones. The three ages are the same animal with different proportions (DRG_P). Work is cut into slices
+   (generators), so a dragon is built over many frames without a stutter.
+   Model space: +z is forward, +y up, the feet stand at y = 0, and one unit is roughly a metre on a horse-sized dragon. */
+const DRG_P = {
+  baby: { neck: .42, nr: .86, head: 1.66, snout: .62, body: .84, bl: .64, tail: .44, tr: .92, leg: .50, lr: .98, wing: .36, horn: .16, spike: .30, eye: 1.5, claw: .55, mus: .25, cell: .030, hcell: .0165, frill: .5, sc: 1.7, belly: 1.12, tooth: .45 },
+  teen: { neck: 1.0, nr: .76, head: .98, snout: .92, body: .76, bl: .90, tail: .92, tr: .80, leg: 1.0, lr: .74, wing: .80, horn: .55, spike: .7, eye: 1.12, claw: .85, mus: .8, cell: .032, hcell: .0135, frill: .85, sc: 1.18, belly: .92, tooth: .85 },
+  adult: { neck: 1.10, nr: 1.08, head: 1.14, snout: 1.02, body: 1.16, bl: 1.08, tail: 1.05, tr: 1.08, leg: 1.06, lr: 1.24, wing: 1.12, horn: 1.12, spike: 1.1, eye: .92, claw: 1.15, mus: 1.1, cell: .036, hcell: .0145, frill: 1.1, sc: 1, belly: 1, tooth: 1.1 },
+};
+const DRG_NN = 6, DRG_NT = 11; // bones in the neck and in the tail
+const drgS = (a, b, v) => { v = (v - a) / (b - a); v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
+const drgMix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function drgRnd(s) { s = (s | 0) || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+/* smooth noise in three dimensions, about -1 to 1 */
+function drgNoise(x, y, z) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let u = x - i, v = y - j, w = z - k; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+  const h = (a, b, c) => { let n = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 1440662683) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 2147483648 - 1; };
+  const L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(h(i, j, k), h(i + 1, j, k), u), L(h(i, j + 1, k), h(i + 1, j + 1, k), u), v), L(L(h(i, j, k + 1), h(i + 1, j, k + 1), u), L(h(i, j + 1, k + 1), h(i + 1, j + 1, k + 1), u), v), w);
+}
+const drgFbm = (x, y, z) => drgNoise(x, y, z) * .55 + drgNoise(x * 2.1 + 7, y * 2.1, z * 2.1) * .3 + drgNoise(x * 4.3, y * 4.3 + 3, z * 4.3) * .15;
+
+/* ---------- each player's own colouring, rolled once from a seed: any hue at all, with a belly, wings, markings, horns and eyes to go with it ---------- */
+function drgGenome(seed) {
+  const r = drgRnd(seed), h = r(), kind = r(), C = (h, s, l) => { const c = new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l).convertSRGBToLinear(); return [c.r, c.g, c.b]; };
+  const pale = kind > .9, coal = kind > .78 && !pale, s = coal ? .14 + r() * .2 : pale ? .12 + r() * .14 : .55 + r() * .28, l = coal ? .15 : pale ? .66 : .30 + r() * .09; // now and then a near-black or a pale one
+  const acc = h + (r() < .5 ? (r() < .5 ? .5 : -.42) : (r() - .5) * .28), wing = r() < .45 ? acc : h + (r() - .5) * .1, bel = r() < .5 ? .1 + r() * .05 : h + (r() - .5) * .16;
+  return { seed, h, name: coal ? 'coal' : pale ? 'pale' : 'bright', main: C(h, s, l), back: C(h + (r() - .5) * .08, s * .9, l * .42), mark: C(h + (r() - .5) * .2, s * .95, l * (r() < .7 ? .30 : 1.55)), belly: C(bel, .20 + r() * .16, pale ? .78 : .52 + r() * .14), acc: C(acc, .55 + r() * .25, .34 + r() * .1), mem: C(wing, .50 + r() * .22, .25 + r() * .09),
+    horn: r() < .5 ? [C(.09, .22, .16), C(.1, .3, .62)] : [C(h, .12, .1), C(h + .02, .14, .34)], eye: C(r() < .6 ? .08 + r() * .08 : r(), .95, .5), pat: Math.floor(r() * 4), patF: .8 + r() * .7 };
+}
+/* the colour in words, for the panel */
+function drgHue(G) { if (G.name === 'coal') return 'Coal'; if (G.name === 'pale') return 'Pearl'; const n = ['Crimson', 'Ember', 'Amber', 'Gold', 'Moss', 'Emerald', 'Jade', 'Teal', 'Azure', 'Sapphire', 'Indigo', 'Violet', 'Orchid', 'Magenta', 'Rose']; return n[Math.floor(G.h * 15 + .5) % 15]; }
+
+/* ---------- joints ---------- */
+function drgJoints(P) {
+  const b = P.body, bl = P.bl, lg = P.leg, yb = 1.55 * lg + 1.08 * b, J = {};
+  J.root = [0, yb, -.4 * bl]; J.hips = [0, yb, -1.55 * bl]; J.spine = [0, yb + .12 * b, -.45 * bl]; J.chest = [0, yb + .2 * b, .6 * bl];
+  const n0 = [0, yb + .52 * b, 1.6 * bl], L = 3.9 * P.neck;
+  for (let i = 0; i <= DRG_NN; i++) { const t = i / DRG_NN; J[i < DRG_NN ? 'nk' + i : 'head'] = [0, n0[1] + L * (.66 * t - .10 * Math.sin(t * Math.PI)), n0[2] + L * (.70 * t + .06 * Math.sin(t * Math.PI))]; }
+  const TL = 9.6 * P.tail; for (let i = 0; i <= DRG_NT; i++) { const t = i / DRG_NT; J['tl' + i] = [0, yb - .02 - (yb - .9 * lg) * .6 * drgS(0, 1, t), -2.05 * bl - TL * t]; }
+  J.thigh = [.56 * b, yb - .06, -1.5 * bl]; J.shin = [.98 * b, yb - 1.02 * lg, -.92 * bl]; J.hock = [1.0 * b, .84 * lg, -1.78 * bl]; J.foot = [1.0 * b, .2 * lg, -1.46 * bl];
+  J.arm = [.62 * b, yb - .1, .98 * bl]; J.fore = [.94 * b, yb - 1.02 * lg, .46 * bl]; J.wrist = [.94 * b, .74 * lg, .92 * bl]; J.hand = [.94 * b, .18 * lg, 1.0 * bl];
+  const w = P.wing, W0 = [.36 * b, yb + .82 * b, .72 * bl], at = (x, y, z) => [W0[0] + x * w, W0[1] + y * w, W0[2] + z * w];
+  J.wUp = W0; J.wFo = at(2.15, .55, -.72); J.wHa = at(4.1, .62, .62);
+  const tips = [[10.4, .3, -1.0], [9.3, .16, -3.9], [7.2, .05, -5.6], [4.7, -.02, -6.0]];
+  tips.forEach((t, i) => { const T = at(...t), m = drgMix(J.wHa, T, .46), dx = T[0] - J.wHa[0], dz = T[2] - J.wHa[2], k = .055 - i * .03; J['f' + i + 'a'] = J.wHa; J['f' + i + 'b'] = [m[0] - dz * k, m[1] + .06 * w, m[2] + dx * k]; J['f' + i + 't'] = T; });
+  J.jaw = [0, J.head[1] - .13 * P.head, J.head[2] + .2 * P.head]; J.yb = yb; return J;
+}
+/* name, parent; the names with a side get an L and an R bone */
+const DRG_B = (() => {
+  const o = [['root', null], ['hips', 'root'], ['spine', 'root'], ['chest', 'spine']]; for (let i = 0; i < DRG_NN; i++) o.push(['nk' + i, i ? 'nk' + (i - 1) : 'chest']); o.push(['head', 'nk' + (DRG_NN - 1)], ['jaw', 'head']);
+  for (let i = 0; i < DRG_NT; i++) o.push(['tl' + i, i ? 'tl' + (i - 1) : 'hips']);
+  const sd = [['thigh', 'hips'], ['shin', 'thigh'], ['hock', 'shin'], ['foot', 'hock'], ['arm', 'chest'], ['fore', 'arm'], ['wrist', 'fore'], ['hand', 'wrist'], ['wUp', 'chest'], ['wFo', 'wUp'], ['wHa', 'wFo']]; for (let i = 0; i < 4; i++) sd.push(['f' + i + 'a', 'wHa'], ['f' + i + 'b', 'f' + i + 'a']);
+  for (const s of ['L', 'R']) for (const [n, p] of sd) o.push([n + s, sd.some(q => q[0] === p) ? p + s : p]); return o;
+})();
+const DRG_BI = Object.fromEntries(DRG_B.map((b, i) => [b[0], i])), DRG_MIR = DRG_B.map(b => /L$/.test(b[0]) ? DRG_BI[b[0].slice(0, -1) + 'R'] : DRG_BI[b[0]]);
+const drgBi = n => DRG_BI[n] != null ? DRG_BI[n] : DRG_BI[n + 'L'];
+
+/* ---------- the sculpt: blobs, joined smoothly. Only the left half (x >= 0) is described; the right is its mirror image ---------- */
+function drgPrims(P, J) {
+  const O = [], b = P.body, bl = P.bl, lr = P.lr, m = P.mus, yb = J.yb;
+  const cone = (a, c, r1, r2, bone, k, fx = 1, sub = 0) => O.push({ t: 0, ax: a[0], ay: a[1], az: a[2], bx: c[0] - a[0], by: c[1] - a[1], bz: c[2] - a[2], ll: 1 / Math.max(1e-6, (c[0] - a[0]) ** 2 + (c[1] - a[1]) ** 2 + (c[2] - a[2]) ** 2), r1, r2, fx, k, bone: bone == null ? -1 : drgBi(bone), sub, rm: Math.max(r1, r2) });
+  const ball = (c, r, bone, k, rx = 0, sub = 0) => O.push({ t: 1, ax: c[0], ay: c[1], az: c[2], bx: r[0], by: r[1], bz: r[2], ll: 0, r1: Math.cos(rx), r2: Math.sin(rx), fx: 1, k, bone: bone == null ? -1 : drgBi(bone), sub, rm: Math.min(r[0], r[1], r[2]) });
+  /* trunk */
+  ball([0, yb + .06 * b, .72 * bl], [.90 * b, 1.06 * b, 1.28 * bl], 'chest', .3); ball([0, yb - .10 * b * P.belly, -.42 * bl], [.80 * b * P.belly, .86 * b * P.belly, 1.25 * bl], 'spine', .35); ball([0, yb + .03 * b, -1.5 * bl], [.70 * b, .78 * b, .95 * bl], 'hips', .35);
+  cone([0, yb + .78 * b, 1.1 * bl], [0, yb + .58 * b, -1.6 * bl], .30 * b, .26 * b, 'spine', .3); ball([0, yb - .42 * b, .95 * bl], [.40 * b, .60 * b, 1.05 * bl], 'chest', .42, .12); // spine and keel
+  ball([.46 * b, yb - .22 * b, 1.18 * bl], [.40 * b, .58 * b * (.8 + .2 * m), .58 * bl], 'chest', .22, .25); ball([.68 * b, yb + .06 * b, .92 * bl], [.30 * b, .66 * b, .46 * bl], 'arm', .22, -.25); // breast and shoulder blade
+  for (let i = 0; i < 6; i++) { const z = (.62 - i * .27) * bl, y = yb - (.08 + i * .015) * b, rx = (.79 - i * .02) * b; cone([rx * .80, y + .52 * b, z + .1 * bl], [rx * 1.03, y - .2 * b, z - .12 * bl], .10 * b, .085 * b, i < 3 ? 'chest' : 'spine', .16); } // ribs under the hide
+  ball([.44 * b, yb + .74 * b, .58 * bl], [.40 * b, .34 * b, .74 * bl], 'chest', .28); // the great flight muscle under the wing root
+  /* neck: deep from top to bottom, with a tendon down each side and a throat */
+  const N = i => J[i < DRG_NN ? 'nk' + i : 'head'], nr = i => lerp(.66, .335, Math.pow(i / DRG_NN, .75)) * P.nr * (i === DRG_NN ? .5 + .5 * P.head : 1);
+  for (let i = 0; i < DRG_NN; i++) { const a = N(i), c = N(i + 1); cone(a, c, nr(i), nr(i + 1), 'nk' + i, .22, .84); const o = .5; cone([a[0] + nr(i) * .52, a[1] + nr(i) * .28, a[2]], [c[0] + nr(i + 1) * .5, c[1] + nr(i + 1) * .3, c[2]], nr(i) * .36, nr(i + 1) * .34, 'nk' + i, .1); cone([0, a[1] - nr(i) * o, a[2] + nr(i) * .25], [0, c[1] - nr(i + 1) * o, c[2] + nr(i + 1) * .25], nr(i) * .5, nr(i + 1) * .5, 'nk' + i, .14); }
+  /* tail */
+  const tr = t => (.60 * Math.pow(1 - t, 1.25) + .055) * b * P.tr; for (let i = 0; i < DRG_NT; i++) { const a = J['tl' + i], c = J['tl' + (i + 1)]; cone(a, c, tr(i / DRG_NT), tr((i + 1) / DRG_NT), 'tl' + i, .25, .9); }
+  /* back legs */
+  cone(J.thigh, J.shin, .56 * lr, .27 * lr, 'thigh', .3); ball([J.thigh[0] + .16 * b, J.thigh[1] - .34 * P.leg, J.thigh[2] + .10 * bl], [.40 * lr, .74 * P.leg * lr, .60 * lr], 'thigh', .26, -.45); ball([J.shin[0], J.shin[1] + .03, J.shin[2] + .05], [.23 * lr, .25 * lr, .25 * lr], 'shin', .14);
+  cone(J.shin, J.hock, .26 * lr, .135 * lr, 'shin', .14); { const c = drgMix(J.shin, J.hock, .34); ball([c[0], c[1] - .05, c[2] - .07], [.19 * lr, .38 * P.leg * lr, .25 * lr], 'shin', .14, .75); }
+  ball([J.hock[0], J.hock[1], J.hock[2] - .05], [.13 * lr, .15 * lr, .17 * lr], 'hock', .1); cone(J.hock, J.foot, .145 * lr, .155 * lr, 'hock', .12);
+  /* front legs */
+  cone(J.arm, J.fore, .40 * lr, .215 * lr, 'arm', .26); { const c = drgMix(J.arm, J.fore, .5); ball([c[0] + .06, c[1], c[2] - .12], [.23 * lr, .48 * P.leg * lr, .29 * lr], 'arm', .16, .35); ball([c[0] + .02, c[1] - .05, c[2] + .14], [.19 * lr, .36 * P.leg * lr, .20 * lr], 'arm', .14, .35); }
+  ball(J.fore, [.19 * lr, .20 * lr, .22 * lr], 'fore', .1); cone(J.fore, J.wrist, .22 * lr, .125 * lr, 'fore', .12); { const c = drgMix(J.fore, J.wrist, .3); ball([c[0] + .02, c[1], c[2] + .02], [.20 * lr, .38 * P.leg * lr, .21 * lr], 'fore', .12, -.5); } cone(J.wrist, J.hand, .13 * lr, .16 * lr, 'wrist', .12);
+  /* toes: three forward, one back, knuckled */
+  P.toes = [];
+  for (const [f, q, z] of [['foot', .15, 1], ['hand', .13, .86]]) { const c = J[f]; ball([c[0], c[1] - .02, c[2] + .06], [.21 * lr, .13 * lr, .24 * lr], f, .12);
+    for (const [a, L] of [[-.52, .52], [0, .62], [.5, .54], [2.75, .36]]) { const l = L * z * (.55 + .45 * P.leg) * (.7 + .3 * lr), s = Math.sin(a), k = Math.cos(a), p1 = [c[0] + s * l * .52, c[1] + .06 * lr, c[2] + .08 + k * l * .52], p2 = [c[0] + s * l, .085 * lr, c[2] + .08 + k * l]; cone([c[0] + s * .08, c[1] - .02, c[2] + .06 + k * .08], p1, q * lr, .105 * lr, f, .07); cone(p1, p2, .11 * lr, .08 * lr, f, .05); P.toes.push([p2, a, f, l]); } }
+  /* the arm of the wing, as far as the wrist */
+  const w = P.wing, wr = .4 + .6 * w; cone(J.wUp, J.wFo, .30 * wr, .155 * wr, 'wUp', .22); { const c = drgMix(J.wUp, J.wFo, .36); ball([c[0], c[1] + .05 * w, c[2] - .02], [.62 * w, .2 * wr, .26 * wr], 'wUp', .2); } ball(J.wFo, [.17 * wr, .16 * wr, .19 * wr], 'wFo', .1); cone(J.wFo, J.wHa, .165 * wr, .10 * wr, 'wFo', .12); { const c = drgMix(J.wFo, J.wHa, .3); ball(c, [.36 * w, .16 * wr, .34 * w], 'wFo', .14); } ball(J.wHa, [.14 * wr, .13 * wr, .16 * wr], 'wHa', .1);
+  /* head */
+  const h = P.head, H = J.head, sn = P.snout, e = P.eye, q = (x, y, z) => [H[0] + x * h, H[1] + y * h, H[2] + (z > .55 ? .55 + (z - .55) * sn : z) * h];
+  const hc = (a, c, r1, r2, k, fx) => cone(q(...a), q(...c), r1 * h, r2 * h, 'head', k * h, fx), hb = (a, r, k, rx) => ball(q(...a), r.map(v => v * h), 'head', k * h, rx), y9 = lerp(.12, 0, clamp(P.snout, 0, 1));
+  hb([0, .12 + y9 * .8, .26], [.29, .275 + y9 * .6, .42], .12); hb([.2, .0, .30], [.16, .22, .34], .1); // brain case, jaw muscle
+  hc([.085, .07, .5], [.072, .0, 1.38], .195, .118, .1); hc([0, .19, .5], [0, .085, 1.36], .105, .062, .09); // muzzle and the ridge along it
+  hc([.16, .295 + y9 * .4, .26], [.20, .275 + y9 * .3, .66], .085, .046, .08); hc([.20, .275 + y9 * .3, .66], [.13, .16, .98], .044, .03, .07); hc([.27, .06, .34], [.15, .015, 1.0], .085, .045, .07); // brow and cheekbone
+  hc([.18, -.105, .5], [.082, -.115, 1.38], .062, .05, .05); hc([.082, -.115, 1.38], [0, -.115, 1.475], .05, .052, .05); // upper lip
+  hb([.078, .075, 1.37], [.068, .06, .085], .05); hb([.155, .10, .98], [.05, .035, .16], .06); hb([.3, -.03, .16], [.07, .13, .16], .08); // nostril swell, cheek pad, jowl
+  if (m > .5) { hc([.12, .19, .82], [.075, .13, 1.22], .034, .03, .04); hc([.23, -.0, .62], [.13, -.04, 1.2], .026, .022, .035); } // folds of an older face
+  const EY = [.232, .185 + y9 * .35, .60], EZ = q(...EY), er = .098 * e * h; P.eyeAt = EZ; P.eyeR = er;
+  ball([EZ[0] + er * .52, EZ[1] - er * .02, EZ[2] + er * .06], [er * 1.12, er * .92, er * 1.22], null, .05 * h, 0, 1); ball(q(.128, .092, 1.435), [.026 * h, .032 * h, .05 * h], null, .025 * h, .5, 1); // eye socket, nostril
+  ball(q(0, -.235, .95), [.125 * h, .13 * h, .62 * h * sn], null, .03 * h, 0, 1); // roof of the mouth
+  /* lids: a fold of skin over and under the eye */
+  cone([EZ[0] + er * .30, EZ[1] + er * .82, EZ[2] - er * .95], [EZ[0] + er * .34, EZ[1] + er * .80, EZ[2] + er * .75], er * .30, er * .24, 'head', er * .5); cone([EZ[0] + er * .42, EZ[1] - er * .86, EZ[2] - er * .8], [EZ[0] + er * .34, EZ[1] - er * .84, EZ[2] + er * .8], er * .20, er * .18, 'head', er * .4);
+  O.forEach((p, i) => { p.i = i; }); O.sort((a, c) => a.sub - c.sub); return O;
+}
+function drgJawPrims(P, J) { // the lower jaw is a piece of its own, so the mouth can open
+  const O = [], h = P.head, H = J.head, sn = P.snout, q = (x, y, z) => [H[0] + x * h, H[1] + y * h, H[2] + (z > .55 ? .55 + (z - .55) * sn : z) * h];
+  const c = (a, b, r1, r2, k, sub = 0) => { a = q(...a); b = q(...b); O.push({ t: 0, ax: a[0], ay: a[1], az: a[2], bx: b[0] - a[0], by: b[1] - a[1], bz: b[2] - a[2], ll: 1 / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2), r1: r1 * h, r2: r2 * h, fx: 1, k: k * h, bone: DRG_BI.jaw, sub, rm: Math.max(r1, r2) * h }); };
+  const b = (a, r, k, sub = 0) => { a = q(...a); O.push({ t: 1, ax: a[0], ay: a[1], az: a[2], bx: r[0] * h, by: r[1] * h, bz: r[2] * h, ll: 0, r1: 1, r2: 0, fx: 1, k: k * h, bone: DRG_BI.jaw, sub, rm: Math.min(...r) * h }); };
+  c([.2, -.16, .22], [.165, -.205, .62], .10, .072, .06); c([.165, -.205, .62], [.072, -.205, 1.32], .072, .052, .06); c([.072, -.205, 1.32], [0, -.205, 1.41], .052, .056, .05); c([0, -.25, .3], [0, -.235, 1.3], .12, .068, .09); b([0, -.25, 1.3], [.075, .06, .1], .06); b([.17, -.2, .34], [.085, .11, .2], .07);
+  b([0, -.115, .88], [.115, .085, .54 * sn], .03, 1); return O;
+}
+/* distance to one blob */
+function drgD(p, x, y, z) {
+  if (p.t === 0) { let dx = x - p.ax, dy = y - p.ay, dz = z - p.az, t = (dx * p.bx + dy * p.by + dz * p.bz) * p.ll; t = t < 0 ? 0 : t > 1 ? 1 : t; dx -= p.bx * t; dy -= p.by * t; dz -= p.bz * t; if (p.fx !== 1) dx /= p.fx; return (Math.sqrt(dx * dx + dy * dy + dz * dz) - (p.r1 + (p.r2 - p.r1) * t)) * (p.fx < 1 ? .92 : 1); }
+  let dx = x - p.ax, dy = y - p.ay, dz = z - p.az; if (p.r2 !== 0) { const q = dy * p.r1 + dz * p.r2; dz = dz * p.r1 - dy * p.r2; dy = q; }
+  const a = dx / p.bx, b = dy / p.by, c = dz / p.bz, k0 = Math.sqrt(a * a + b * b + c * c), e = a / p.bx, f = b / p.by, g = c / p.bz, k1 = Math.sqrt(e * e + f * f + g * g); return k1 < 1e-9 ? -p.rm : k0 * (k0 - 1) / k1;
+}
+function drgF(L, x, y, z) {
+  if (x < 0) x = -x; let d = 1e3; for (let i = 0; i < L.length; i++) { const p = L[i], q = drgD(p, x, y, z), k = p.k; if (p.sub) { const h = k - Math.abs(d + q); d = Math.max(d, -q) + (h > 0 ? h * h / k * .25 : 0); } else { const h = k - Math.abs(d - q); d = (d < q ? d : q) - (h > 0 ? h * h / k * .25 : 0); } } return d;
+}
+/* Wraps a skin round the sculpt: only the blocks of space that the surface passes through are sampled, a point is placed in every cell the
+   surface crosses and pulled on to it, and the points are joined up. keep(x, y, z) limits it to one part of the animal */
+function* drgSkin(prims, h, box, keep) {
+  const B = 8, S = B * h, nx = Math.ceil(box[1][0] / S) + 1, ny = Math.ceil((box[1][1] - box[0][1]) / S) + 1, nz = Math.ceil((box[1][2] - box[0][2]) / S) + 1, X0 = -h / 2, Y0 = Math.floor(box[0][1] / h) * h, Z0 = Math.floor(box[0][2] / h) * h;
+  const ix = new Int32Array(nx * ny * nz), V = [], LS = [], hd = S * .87; let work = 0;
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const cx = X0 + (i + .5) * S, cy = Y0 + (j + .5) * S, cz = Z0 + (k + .5) * S, q = (k * ny + j) * nx + i;
+      let mn = 1e9; const ds = []; for (const p of prims) { const d = drgD(p, cx, cy, cz); ds.push(d); if (!p.sub && d < mn) mn = d; } if (mn > hd * 1.5 + .12) { ix[q] = -1; continue; }
+      const L = prims.filter((p, n) => p.sub ? ds[n] < hd * 2.2 + p.k : ds[n] < mn + hd * 2.6 + p.k), d = drgF(L, cx, cy, cz); if (Math.abs(d) > hd * 1.6 + .05) { ix[q] = d > 0 ? -1 : -2; continue; }
+      const v = new Float32Array(B * B * B); let o = 0; for (let c = 0; c < B; c++) for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) v[o++] = drgF(L, X0 + (i * B + a) * h, Y0 + (j * B + b) * h, Z0 + (k * B + c) * h);
+      ix[q] = V.length; V.push(v); LS.push(L); if ((work += L.length * 512) > 60000) { work = 0; yield; } }
+  const val = (i, j, k) => { const a = i >> 3, b = j >> 3, c = k >> 3; if (i < 0) return val(1 - i, j, k); if (a >= nx || b >= ny || c >= nz || j < 0 || k < 0) return 1; const q = ix[(c * ny + b) * nx + a]; return q === -1 ? 1 : q === -2 ? -1 : V[q][((k & 7) * B + (j & 7)) * B + (i & 7)]; };
+  const pos = [], lst = [], at = new Map(), key = (i, j, k) => (k * ny * B + j) * nx * B + i, c8 = new Float64Array(8), idx = [];
+  const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = ix[(k * ny + j) * nx + i]; if (q < 0) continue; const L = LS[q];
+      for (let c = 0; c < B; c++) for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) { const gi = i * B + a, gj = j * B + b, gk = k * B + c; let ng = 0;
+            for (let n = 0; n < 8; n++) { c8[n] = val(gi + (n & 1), gj + (n >> 1 & 1), gk + (n >> 2)); if (c8[n] < 0) ng++; } if (!ng || ng === 8) continue;
+            let sx = 0, sy = 0, sz = 0, m = 0; for (const [p, r] of E) if (c8[p] < 0 !== c8[r] < 0) { const t = c8[p] / (c8[p] - c8[r]); sx += (p & 1) + ((r & 1) - (p & 1)) * t; sy += (p >> 1 & 1) + ((r >> 1 & 1) - (p >> 1 & 1)) * t; sz += (p >> 2) + ((r >> 2) - (p >> 2)) * t; m++; }
+            let x = X0 + (gi + sx / m) * h, y = Y0 + (gj + sy / m) * h, z = Z0 + (gk + sz / m) * h; if (keep && !keep(x, y, z)) continue;
+            if (gi === 0) x = 0; /* on the middle line: shared by both halves */
+            for (let it = 0; it < 2; it++) { const e = h * .25, d = drgF(L, x, y, z); let dx = drgF(L, x + e, y, z) - drgF(L, x - e, y, z), dy = drgF(L, x, y + e, z) - drgF(L, x, y - e, z), dz = drgF(L, x, y, z + e) - drgF(L, x, y, z - e); const l = Math.hypot(dx, dy, dz) || 1, st = clamp(d, -h * .6, h * .6) / l; if (gi) x = Math.max(h * .02, x - dx * st); y -= dy * st; z -= dz * st; }
+            at.set(key(gi, gj, gk), pos.length / 3); pos.push(x, y, z); lst.push(q); }
+      if ((work += 9000) > 60000) { work = 0; yield; } }
+  const quad = (a, b, c, d, f) => { if (a == null || b == null || c == null || d == null) return; const l = (p, r) => (pos[p * 3] - pos[r * 3]) ** 2 + (pos[p * 3 + 1] - pos[r * 3 + 1]) ** 2 + (pos[p * 3 + 2] - pos[r * 3 + 2]) ** 2; if (!f) { const t = b; b = d; d = t; } if (l(a, c) < l(b, d)) idx.push(a, b, c, a, c, d); else idx.push(a, b, d, b, c, d); };
+  let nq = 0; for (const [K, v0] of at) { const gi = K % (nx * B), r = (K - gi) / (nx * B), gj = r % (ny * B), gk = (r - gj) / (ny * B), g = (a, b, c) => at.get(key(a, b, c)), s = val(gi, gj, gk) < 0;
+    /* the three edges that leave this cell's near corner, each shared by four cells */
+    if (gj && gk && s !== val(gi + 1, gj, gk) < 0) quad(v0, g(gi, gj - 1, gk), g(gi, gj - 1, gk - 1), g(gi, gj, gk - 1), s);
+    if (gi && gk && s !== val(gi, gj + 1, gk) < 0) quad(v0, g(gi, gj, gk - 1), g(gi - 1, gj, gk - 1), g(gi - 1, gj, gk), s);
+    if (gi && gj && s !== val(gi, gj, gk + 1) < 0) quad(v0, g(gi - 1, gj, gk), g(gi - 1, gj - 1, gk), g(gi, gj - 1, gk), s);
+    if (++nq % 12000 === 0) yield; }
+  return { pos, idx, lst, LS };
+}
+
+/* ---------- gathering points into one skinned mesh ---------- */
+class DrgGeo {
+  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.d = []; this.si = []; this.sw = []; this.ix = []; }
+  get count() { return this.p.length / 3; }
+  v(p, bones, col, uv, d) { this.p.push(p[0], p[1], p[2]); this.c.push(col ? col[0] : 1, col ? col[1] : 1, col ? col[2] : 1); this.u.push(uv ? uv[0] : 0, uv ? uv[1] : 0); this.d.push(d ? d[0] : 0, d ? d[1] : 0, d ? d[2] : 0);
+    const b = bones.slice().sort((a, c) => c[1] - a[1]).slice(0, 4); let s = 0; for (const q of b) s += q[1]; for (let i = 0; i < 4; i++) { this.si.push(b[i] ? b[i][0] : 0); this.sw.push(b[i] ? b[i][1] / (s || 1) : 0); } return this.p.length / 3 - 1; }
+  /* adds the mirror image of everything from vertex v0, index i0 on. Points on the middle line are shared when weld is set */
+  mirror(v0, i0, weld) { const n = this.count, mp = new Int32Array(n - v0); for (let i = v0; i < n; i++) { if (weld && this.p[i * 3] === 0) { mp[i - v0] = i; /* a point on the middle line belongs to both sides alike */ for (let k = 0; k < 4; k++) { const b = this.si[i * 4 + k]; if (DRG_MIR[b] !== b) this.sw[i * 4 + k] = 0; } let s = 0; for (let k = 0; k < 4; k++) s += this.sw[i * 4 + k]; if (s > 0) for (let k = 0; k < 4; k++) this.sw[i * 4 + k] /= s; else { this.si[i * 4] = DRG_BI.spine; this.sw[i * 4] = 1; } continue; }
+      mp[i - v0] = this.p.length / 3; this.p.push(-this.p[i * 3], this.p[i * 3 + 1], this.p[i * 3 + 2]); for (let k = 0; k < 3; k++) { this.c.push(this.c[i * 3 + k]); this.d.push(this.d[i * 3 + k]); } this.u.push(this.u[i * 2], this.u[i * 2 + 1]); for (let k = 0; k < 4; k++) { this.si.push(DRG_MIR[this.si[i * 4 + k]]); this.sw.push(this.sw[i * 4 + k]); } }
+    for (let i = i0, e = this.ix.length; i < e; i += 3) this.ix.push(mp[this.ix[i] - v0], mp[this.ix[i + 2] - v0], mp[this.ix[i + 1] - v0]); }
+  build() { const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(a, n); g.setAttribute('position', F(this.p, 3)); g.setAttribute('color', F(this.c, 3)); g.setAttribute('uv', F(this.u, 2)); g.setAttribute('aD', F(this.d, 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4)); g.setAttribute('skinWeight', F(this.sw, 4)); g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.ix, 1) : new THREE.Uint16BufferAttribute(this.ix, 1)); g.computeVertexNormals(); return g; }
+}
+/* a tube along points, each with its own radius; bones(t) says what moves each ring; sq flattens it (blades) */
+function drgLoft(G, pts, rad, seg, bones, col, o = {}) {
+  const n = pts.length, v0 = G.count, T = new THREE.Vector3(), N = new THREE.Vector3(), Bn = new THREE.Vector3(), V = i => new THREE.Vector3(...pts[clamp(i, 0, n - 1)]); N.set(...(o.up || [0, 1, 0]));
+  for (let i = 0; i < n; i++) { T.subVectors(V(i + 1), V(i - 1)).normalize(); N.addScaledVector(T, -N.dot(T)); if (N.lengthSq() < 1e-5) N.set(1, 0, 0).addScaledVector(T, -T.x); N.normalize(); Bn.crossVectors(T, N); const t = i / (n - 1), r = rad(t), bo = bones(t), c = V(i);
+    for (let s = 0; s <= seg; s++) { const a = s / seg * TAU, cs = Math.cos(a) * r * (o.sn || 1), sn = Math.sin(a) * r * (o.sb || 1), rg = o.ridge ? 1 + o.ridge * Math.cos(a * 5) : 1; G.v([c.x + (N.x * cs + Bn.x * sn) * rg, c.y + (N.y * cs + Bn.y * sn) * rg, c.z + (N.z * cs + Bn.z * sn) * rg], bo, col(t, a), [t, s / seg], o.d ? o.d(t) : [0, 0, 0]); } }
+  for (let i = 0; i < n - 1; i++) for (let s = 0; s < seg; s++) { const a = v0 + i * (seg + 1) + s, b = a + 1, c = a + seg + 1, d = c + 1; G.ix.push(a, b, c, b, d, c); }
+}
+/* a curved horn, claw, tooth or spine: from base along dir, bending towards bend */
+function drgHorn(G, base, dir, len, r, bone, col, o = {}) {
+  const n = o.n || 10, pts = [], d = new THREE.Vector3(...dir).normalize(), b = new THREE.Vector3(...(o.bend || [0, 0, 0])), p = new THREE.Vector3(...base).addScaledVector(d, -r * (o.sink == null ? .6 : o.sink)), step = len / n;
+  for (let i = 0; i <= n; i++) { pts.push([p.x, p.y, p.z]); d.addScaledVector(b, 1 / n).normalize(); p.addScaledVector(d, step); }
+  const B = [[bone, 1]]; drgLoft(G, pts, t => r * Math.pow(1 - t, o.pw || .8) * (1 + (o.rings ? .07 * Math.sin(Math.pow(t, .8) * o.rings * TAU) * (1 - t) : 0)) + r * .012, o.seg || 9, () => B, col, { up: o.up, sn: o.sn, sb: o.sb });
+}
+
+/* ---------- textures shared by all dragons ---------- */
+var DRG_TX = null;
+/* overlapping scales. Red and green: the slope of the surface; blue: how deep in a crevice it lies; alpha: a number of its own for every scale.
+   The scales point towards -u, which is towards the tail */
+function drgScaleTex(N, C) {
+  const r = drgRnd(77), P = []; for (let i = 0; i < C * C; i++) P.push([(r() - .5) * .22, (r() - .5) * .2, .9 + r() * .22, r()]);
+  const H = new Float32Array(N * N), D = new Uint8Array(N * N * 4), I = new Float32Array(N * N), A = new Float32Array(N * N);
+  for (let y = 0, q = 0; y < N; y++) for (let x = 0; x < N; x++, q++) { const u = x / N * C, v = y / N * C; let best = -9, id = 0, ao = 0; const cu = Math.floor(u);
+    for (let i = cu + 2; i >= cu - 2; i--) { const ii = ((i % C) + C) % C, of = (ii & 1) * .5, cv = Math.floor(v - of); for (let j = cv - 1; j <= cv + 1; j++) { const p = P[((j % C) + C) % C * C + ii], a = (u - (i + .5 + p[0])) / p[2], b = (v - (j + of + .5 + p[1])) / (.60 * p[2]); /* a: -1 at the tip, + at the root */
+        const wd = a < 0 ? Math.sqrt(Math.max(0, 1 - Math.pow(-a / 1.02, 2.1))) : 1, e = wd - Math.abs(b) * .94; if (a > 1.3 || a < -1.02 || e < 0) continue;
+        const edge = Math.min(1, e * 2.6), lay = i * .001, h = .42 - a * .36 + .34 * (1 - Math.pow(1 - edge, 2.4)) - .12 * b * b + .05 * Math.exp(-b * b * 40); if (h + lay > best) { best = h + lay; id = p[3]; ao = Math.min(1, edge * 1.35) * (1 - .35 * drgS(.2, 1.2, a)); } } }
+    H[q] = Math.max(0, best); I[q] = id; A[q] = best < 0 ? 0 : ao; }
+  const n2 = drgRnd(5), J = new Float32Array(N * N); for (let q = 0; q < N * N; q++) J[q] = n2(); // the grain of the horn
+  for (let y = 0, q = 0; y < N; y++) for (let x = 0; x < N; x++, q++) { const g = (a, b) => H[((b + N) % N) * N + (a + N) % N] + J[((b + N) % N) * N + ((a >> 1) + N) % N] * .02, k = N / C * .30; D[q * 4] = clamp(127.5 + (g(x + 1, y) - g(x - 1, y)) * k * 60, 0, 255); D[q * 4 + 1] = clamp(127.5 + (g(x, y + 1) - g(x, y - 1)) * k * 60, 0, 255); D[q * 4 + 2] = 255 * A[q]; D[q * 4 + 3] = 255 * I[q]; }
+  const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+/* the skin of the wing: v runs down from the arm to the trailing edge. Red: tone, green: veins, blue: wrinkles */
+function drgWingTex(N) {
+  const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = drgRnd(31); g.fillStyle = 'rgb(140,0,128)'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 90; i++) { const x = r() * N, y = r() * N, q = N * (.04 + r() * .14), k = g.createRadialGradient(x, y, 0, x, y, q); k.addColorStop(0, `rgba(${r() < .5 ? 60 : 20},0,0,.35)`); k.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = k; g.fillRect(x - q, y - q, q * 2, q * 2); }
+  g.lineCap = 'round'; const vein = (x, y, a, w, l, dep) => { g.beginPath(); g.moveTo(x, y); const st = N / 60; let i = 0; for (; i < l; i++) { a += (r() - .5) * .34; a += (Math.PI / 2 - a) * .02; x += Math.cos(a) * st; y += Math.sin(a) * st; g.lineTo(x, y); if (dep && r() < .12) { const s = r() < .5 ? 1 : -1; vein(x, y, a + s * (.5 + r() * .5), w * .6, l * .55, dep - 1); g.beginPath(); g.moveTo(x, y); } } g.strokeStyle = `rgba(0,${Math.round(70 + 90 * w / 5)},0,1)`; g.lineWidth = w * N / 700; g.stroke(); };
+  for (let i = 0; i < 9; i++) { vein(0, N * (.02 + i * .1), .5 + r() * .5, 5, 40, 3); vein(N, N * (.02 + i * .1), Math.PI - .5 - r() * .5, 5, 40, 3); } for (let i = 0; i < 7; i++) vein(N * (.1 + i * .13), 0, Math.PI / 2 + (r() - .5) * .5, 4, 50, 3);
+  for (let i = 0; i < 240; i++) { const y = r() * N, x = r() * N, l = N * (.05 + r() * .25), up = r() < .5; g.globalCompositeOperation = up ? 'lighter' : 'multiply'; g.strokeStyle = up ? `rgba(0,0,${40 + r() * 60},.5)` : 'rgba(255,255,170,.6)'; g.lineWidth = .6 + r() * 2; g.beginPath(); g.moveTo(x - l, y); g.quadraticCurveTo(x, y + (r() - .5) * N * .06, x + l, y + (r() - .5) * N * .04); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+function drgTex() { if (DRG_TX) return DRG_TX; const lo = MOBILE || (typeof POTATO !== 'undefined' && POTATO), N = lo ? 256 : 512; return (DRG_TX = { scale: drgScaleTex(N, 14), wing: drgWingTex(lo ? 512 : 1024) }); }
+
+/* ---------- materials ---------- */
+/* hide: the scales are laid on from three sides (so there is no seam anywhere) in the pose the dragon was sculpted in, and turn with the skin as it bends */
+function drgHide(P, U) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .08 }); U.uSc = { value: drgTex().scale }; U.uScF = { value: (.52 * P.sc) }; U.uRim = U.uRim || { value: new THREE.Color(1, 1, 1) }; U.uHeat = U.uHeat || { value: 0 }; U.uWet = { value: 0 };
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aD;varying vec3 vBp,vBn,vDd,vAx,vAy,vAz;').replace('#include <skinnormal_vertex>', `vBn=objectNormal;vBp=position;vDd=aD;
+#include <skinnormal_vertex>
+{mat3 k=mat3(1.);
+#ifdef USE_SKINNING
+k=mat3(skinMatrix);
+#endif
+vAx=normalMatrix*(k*vec3(1.,0.,0.));vAy=normalMatrix*(k*vec3(0.,1.,0.));vAz=normalMatrix*(k*vec3(0.,0.,1.));}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vBp,vBn,vDd,vAx,vAy,vAz;uniform sampler2D uSc;uniform float uScF,uHeat,uWet;uniform vec3 uRim;vec3 gG;float gCv,gId;
+void drgTri(vec3 p,vec3 w,out vec3 g,out float cv,out float id){vec4 a=texture2D(uSc,p.zy),b=texture2D(uSc,p.zx+.37),c=texture2D(uSc,vec2(p.y,p.x)+.71);
+  vec2 da=(a.xy-.5)*2.,db=(b.xy-.5)*2.,dc=(c.xy-.5)*2.;g=w.x*vec3(0.,da.y,da.x)+w.y*vec3(db.y,0.,db.x)+w.z*vec3(dc.y,dc.x,0.);cv=a.z*w.x+b.z*w.y+c.z*w.z;id=w.x>w.y?(w.x>w.z?a.w:c.w):(w.y>w.z?b.w:c.w);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 w=pow(abs(normalize(vBn)),vec3(5.));w/=w.x+w.y+w.z;vec3 g1,g2;float c1,c2,i1,i2;drgTri(vBp*uScF,w,g1,c1,i1);drgTri(vBp*uScF*2.6+.13,w,g2,c2,i2);
+  float sm=vDd.x;gG=mix(g1,g2*.8,sm)*(1.-.72*vDd.y);gCv=mix(mix(c1,c2,sm),1.,vDd.y*.6);gId=mix(i1,i2,step(.5,sm));
+  diffuseColor.rgb*=(.42+.62*smoothstep(0.,.75,gCv))*(.78+.44*gId);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.35+.012,smoothstep(.8,1.,gCv)*.5);diffuseColor.rgb*=mix(1.,.72,uWet); }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(mix(.74,.36+.16*gId,smoothstep(.2,.9,gCv))+vDd.y*.08-uWet*.22,.12,1.);')
+      .replace('#include <normal_fragment_maps>', '{float nk=.62*smoothstep(70.,14.,vViewPosition.z)+.16;normal=normalize(normal-nk*(gG.x*vAx+gG.y*vAy+gG.z*vAz));}')
+      .replace('#include <emissivemap_fragment>', `{float fr=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.5);totalEmissiveRadiance+=uRim*fr*(.10+.10*gId)*gCv;
+  totalEmissiveRadiance+=vec3(1.,.30,.05)*uHeat*vDd.z*(1.4*pow(1.-gCv,1.5)+.35);}`); };
+  return m;
+}
+function drgWingMat(U) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .58, metalness: 0, side: THREE.DoubleSide }); U.uWg = { value: drgTex().wing }; U.uBil = U.uBil || { value: 0 }; U.uFoldK = U.uFoldK || { value: 0 };
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aD;varying vec3 vDd;varying vec2 vWu;uniform float uBil,uFoldK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDd=aD;vWu=uv;transformed+=objectNormal*aD.x*uBil;transformed.y-=aD.x*uFoldK;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDd;varying vec2 vWu;uniform sampler2D uWg;vec3 gW;').replace('#include <color_fragment>', '#include <color_fragment>\ngW=texture2D(uWg,vWu).xyz;diffuseColor.rgb*=.62+.75*gW.x;diffuseColor.rgb*=1.-.42*gW.y;')
+      .replace('#include <normal_fragment_maps>', '{vec2 ux=dFdx(vWu),uy=dFdy(vWu);vec3 q=-vViewPosition;float e0=dot(gW,vec3(0.,.9,.55)),ex=dot(texture2D(uWg,vWu+ux).xyz,vec3(0.,.9,.55))-e0,ey=dot(texture2D(uWg,vWu+uy).xyz,vec3(0.,.9,.55))-e0;vec3 sx=dFdx(q),sy=dFdy(q);vec3 r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);vec2 dh=vec2(ex,ey)*.045;normal=normalize(abs(dt)*normal-sign(dt)*(dh.x*r1+dh.y*r2));}')
+      .replace('#include <output_fragment>', `
+#if NUM_DIR_LIGHTS > 0
+{ float bk=max(0.,-dot(normal,directionalLights[0].direction));outgoingLight+=directionalLights[0].color*bk*diffuseColor.rgb*vec3(1.25,.85,.62)*(.34+.25*gW.x)*(1.-.55*gW.y)*(1.-vDd.y*.7); } /* sunlight through the skin, with the veins dark against it */
+#endif
+#include <output_fragment>`); };
+  return m;
+}
+function drgEyeTex(G) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), r = drgRnd(G.seed + 9), K = new THREE.Color(...G.eye), css = (k, a = 1) => { const q = K.clone().multiplyScalar(k); return `rgba(${[q.r, q.g, q.b].map(v => Math.round(255 * Math.pow(clamp(v, 0, 1), .4545))).join(',')},${a})`; };
+  g.fillStyle = '#1a0f0a'; g.fillRect(0, 0, 512, 256); const x = 128, y = 128; // the front of the ball is a quarter of the way round the picture
+  const q = g.createRadialGradient(x, y, 4, x, y, 86); q.addColorStop(0, css(1.7)); q.addColorStop(.45, css(1)); q.addColorStop(.82, css(.4)); q.addColorStop(1, '#0a0503'); g.fillStyle = q; g.beginPath(); g.ellipse(x, y, 84, 84, 0, 0, TAU); g.fill();
+  for (let i = 0; i < 240; i++) { const a = r() * TAU, r0 = 12 + r() * 12, r1 = 34 + r() * 44; g.strokeStyle = r() < .55 ? css(2.2, .4) : 'rgba(20,6,0,.4)'; g.lineWidth = .7 + r(); g.beginPath(); g.moveTo(x + Math.cos(a) * r0 * .9, y + Math.sin(a) * r0); g.quadraticCurveTo(x + Math.cos(a + .06) * r1 * .5, y + Math.sin(a + .06) * r1 * .6, x + Math.cos(a) * r1 * .9, y + Math.sin(a) * r1); g.stroke(); }
+  const pu = g.createLinearGradient(x - 14, 0, x + 14, 0); pu.addColorStop(0, 'rgba(0,0,0,0)'); pu.addColorStop(.3, '#000'); pu.addColorStop(.7, '#000'); pu.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = pu; g.beginPath(); g.ellipse(x, y, 13, 60, 0, 0, TAU); g.fill();
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+
+/* ---------- painting: colour by where a point lies on the animal ---------- */
+function drgPainter(P, J, G) {
+  const sp = []; for (let i = DRG_NT; i >= 0; i--) sp.push(J['tl' + i]); sp.push(J.hips, J.spine, J.chest); for (let i = 0; i < DRG_NN; i++) sp.push(J['nk' + i]); sp.push(J.head, [0, J.head[1] - .02, J.head[2] + 1.5 * P.head]);
+  const S = [0]; for (let i = 1; i < sp.length; i++) S.push(S[i - 1] + Math.hypot(sp[i][1] - sp[i - 1][1], sp[i][2] - sp[i - 1][2])); const N = (x, y, z) => drgFbm(x + G.seed % 97, y, z);
+  /* s: how far along the spine; up: 1 on the back, -1 on the belly; r: how far from the spine */
+  const where = (x, y, z) => { let bd = 1e9, bi = 0, bt = 0; for (let i = 0; i < sp.length - 1; i++) { const a = sp[i], b = sp[i + 1], dy = b[1] - a[1], dz = b[2] - a[2], t = clamp(((y - a[1]) * dy + (z - a[2]) * dz) / (dy * dy + dz * dz), 0, 1), d = (y - a[1] - dy * t) ** 2 + (z - a[2] - dz * t) ** 2; if (d < bd) { bd = d; bi = i; bt = t; } }
+    const a = sp[bi], b = sp[bi + 1], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dy, dz), ry = y - a[1] - dy * bt, rz = z - a[2] - dz * bt, u = (ry * dz - rz * dy) / l, r = Math.hypot(x, ry, rz) || 1e-4; return { s: S[bi] + (S[bi + 1] - S[bi]) * bt, up: u / r, r, end: S[S.length - 1], hd: S[S.length - 2] }; };
+  const A = G, mx = (a, b, t) => { t = clamp(t, 0, 1); a[0] += (b[0] - a[0]) * t; a[1] += (b[1] - a[1]) * t; a[2] += (b[2] - a[2]) * t; };
+  /* limb: 1 on legs and wing arms; tip: 0 to 1 towards the ends of them */
+  const paint = (x, y, z, w, limb, tip, ao, out) => { out[0] = A.main[0]; out[1] = A.main[1]; out[2] = A.main[2]; const n = N(x * 1.3, y * 1.3, z * 1.3), n2 = N(x * 4.7, y * 4.7, z * 4.7), f = w.s * 1.15 * A.patF / Math.sqrt(P.bl), up = limb > .5 ? .25 : w.up;
+    mx(out, A.back, drgS(-.05, .85, up + n * .55) * .88); mx(out, A.back, drgS(.1, .5, n2 + n * .4) * .3);
+    if (A.pat === 0) mx(out, A.mark, drgS(.15, .6, Math.sin(f * 3.4 + n * 3.2 + Math.abs(up) * 1.5) - .25 + n2 * .3) * drgS(-.45, .1, up) * .75); // tiger bars
+    else if (A.pat === 1) mx(out, A.mark, drgS(.08, .36, N(x * 2.6 + 9, y * 2.6, z * 2.6)) * drgS(-.5, .0, up) * .72); // blotches
+    else if (A.pat === 2) mx(out, A.mark, drgS(-.2, .8, up) * drgS(-.1, .35, n + .12) * .6 + tip * .5); // a wash of colour along the back
+    else mx(out, A.mark, drgS(.18, .34, N(x * 5.2, y * 5.2 + 5, z * 5.2)) * drgS(-.35, .1, up) * .7); // speckles
+    if (limb < .5) mx(out, A.belly, drgS(-.42, -.74, w.up + n * .16) * .95); mx(out, A.back, tip * .75);
+    const v = 1 + n2 * .26; const k = v * (.16 + .84 * ao * ao); out[0] *= k; out[1] *= k; out[2] *= k; return out; };
+  return { where, paint, len: S[S.length - 1], at: s => { let i = 1; while (i < sp.length - 1 && S[i] < s) i++; const t = clamp((s - S[i - 1]) / (S[i] - S[i - 1]), 0, 1), a = sp[i - 1], b = sp[i]; return { p: drgMix(a, b, t), t: new THREE.Vector3(0, b[1] - a[1], b[2] - a[2]).normalize() }; }, hd: S[S.length - 2] };
+}
+
+/* ---------- putting one together. q: 1 is full detail; bigger numbers are coarser ---------- */
+function* drgMake(stage, G, q = 1) {
+  const P = Object.assign({}, DRG_P[stage]), J = drgJoints(P), prims = drgPrims(P, J), PT = drgPainter(P, J, G), U = { uRim: { value: new THREE.Color(...G.acc).lerp(new THREE.Color(1, 1, 1), .35) }, uHeat: { value: 0 }, uBil: { value: 0 }, uFoldK: { value: 0 } };
+  const hide = new DrgGeo(), horn = new DrgGeo(), wing = new DrgGeo(), flesh = new DrgGeo(), h = P.head, H = J.head, sn = P.snout, hq = (x, y, z) => [H[0] + x * h, H[1] + y * h, H[2] + (z > .55 ? .55 + (z - .55) * sn : z) * h];
+  const LIMB = DRG_B.map(b => /^(thigh|shin|hock|foot|arm|fore|wrist|hand|w|f\d)/.test(b[0]) ? 1 : 0), TIP = DRG_B.map(b => /^(foot|hand)/.test(b[0]) ? 1 : /^(hock|wrist|wHa)/.test(b[0]) ? .55 : /^(shin|fore|wFo)/.test(b[0]) ? .15 : 0), HEADY = DRG_BI.head;
+  const col = [0, 0, 0];
+  /* one stretch of hide: skin it, press in the belly plates, work out what moves each point, shade the hollows, paint it */
+  const part = function* (pr, cell, box, keep, jaw) {
+    const S = yield* drgSkin(pr, cell, box, keep), v0 = hide.count, i0 = hide.ix.length, n = S.pos.length / 3, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(S.pos, 3)); g.setIndex(S.idx); g.computeVertexNormals(); const NM = g.attributes.normal, pitch = .27 * Math.pow(P.bl, .7);
+    const bw = new Map();
+    for (let i = 0; i < n; i++) { let x = S.pos[i * 3], y = S.pos[i * 3 + 1], z = S.pos[i * 3 + 2]; const L = S.LS[S.lst[i]]; let nx = x === 0 ? 0 : NM.getX(i), ny = NM.getY(i), nz = NM.getZ(i); const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      bw.clear(); let mn = 1e9; for (const p of L) if (!p.sub && p.bone >= 0) { const d = drgD(p, x, y, z); if (d < mn) mn = d; } for (const p of L) if (!p.sub && p.bone >= 0) { const d = drgD(p, x, y, z), k = Math.exp(-(d - mn) / (.08 + .30 * p.rm)); bw.set(p.bone, Math.max(bw.get(p.bone) || 0, k)); }
+      const bones = []; let limb = 0, tip = 0, tw = 0; for (const [b, k] of bw) if (k > .03) { bones.push([b, k * k]); limb += LIMB[b] * k; tip += TIP[b] * k; tw += k; } limb /= tw; tip /= tw; if (jaw) { bones.length = 0; bones.push([DRG_BI.jaw, 1]); }
+      let ao = 0; for (let k = 1; k <= 4; k++) { const e = .035 * k * k * (stage === 'baby' ? .7 : 1); ao += clamp((e - drgF(L, x + nx * e, y + ny * e, z + nz * e)) / e, 0, 1) / k; } ao = clamp(1 - ao * .62, 0, 1); if (jaw) { const o = drgF(prims, x + nx * .05, y + ny * .05, z + nz * .05); ao *= drgS(-.06, .05, o) * .7 + .3; }
+      const w = PT.where(x, y, z); const onHead = z > H[2] + .12 * h && y > H[1] - .6 * h && limb < .2, up9 = onHead && !jaw ? (w.up = Math.max(w.up, -.28)) : 0, bel = limb > .4 || onHead ? 0 : drgS(-.50, -.78, w.up) * (1 - drgS(PT.hd - .3 * h, PT.hd + .05 * h, w.s));
+      if (bel > 0) { const f = (w.s / pitch) % 1, pl = drgS(0, .16, f) * (1 - .55 * f), d = bel * .052 * pl * Math.min(1, w.r / .3); x += x === 0 ? 0 : nx * d; y += ny * d; z += nz * d; ao *= 1 - bel * .55 * (1 - drgS(0, .14, f)) * (f < .5 ? 1 : 0); }
+      const u2 = drgS(0, .16, Math.abs(w.up - .2)); let fine = clamp(Math.max(limb * .55 + tip * .5, onHead || jaw ? .85 : 0, drgS(4.2, 1.2, w.s) * .8, drgS(-.1, -.5, w.up) * .5) + (stage === 'baby' ? .1 : 0), 0, 1); const mouth = (onHead || jaw) && (jaw ? ny > .6 && Math.abs(x) < .13 * h : ny < -.6 && y < H[1] - .08 * h && Math.abs(x) < .16 * h && z > H[2] + .5 * h) ? 1 : 0;
+      PT.paint(x, y, z, w, limb, clamp(tip + (w.s < 1.4 ? .5 : 0), 0, 1), ao, col); if (jaw) { const k = .55; for (let c = 0; c < 3; c++) col[c] += (G.belly[c] * (.35 + .65 * ao) - col[c]) * k * drgS(.2, -.5, ny); } if (mouth) { col[0] = .20 * ao; col[1] = .035 * ao; col[2] = .04 * ao; fine = 1; }
+      const thr = limb < .3 ? drgS(PT.hd - 3.6 * P.neck, PT.hd - .6 * P.neck, w.s) * drgS(.1, -.5, w.up) : 0;
+      hide.v([x, y, z], bones, col, null, [fine, Math.max(bel, mouth), onHead || jaw ? .25 : thr]); if (i % 2500 === 2499) yield; }
+    for (const k of S.idx) hide.ix.push(k + v0); hide.mirror(v0, i0, true); yield; };
+  const top = Math.max(H[1], J.wHa[1]) + 1.2, inHead = (x, y, z) => x < .9 * h && (z - H[2]) + (y - H[1]) * .55 > -.16 * h && y > H[1] - .9 * h, box = [[0, -.2, J['tl' + DRG_NT][2] - .4], [J.wHa[0] + .4, top, H[2] + 2 * h]], ch = P.cell * q, hh = P.hcell * q;
+  yield* part(prims, ch, box, (x, y, z) => !((z - H[2]) + (y - H[1]) * .55 > -.16 * h + ch * 2.6 && y > H[1] - .9 * h && x < .9 * h));
+  yield* part(prims.filter(p => p.az > H[2] - 2.2 || p.az + p.bz > H[2] - 2.2), hh, [[0, H[1] - .9 * h, H[2] - .6 * h], [.8 * h, H[1] + .8 * h, H[2] + 1.75 * h]], inHead);
+  yield* part(drgJawPrims(P, J), hh, [[0, H[1] - .6 * h, H[2] - .1], [.5 * h, H[1] + .1 * h, H[2] + 1.7 * h]], null, true);
+
+  /* horn: dark at the root and paler to the tip, or the other way about */
+  const hc = (t, a) => { const k = clamp(t * 1.15 + .05 * Math.sin(a * 3 + t * 30), 0, 1), s = .82 + .18 * Math.sin(t * 70); return [0, 1, 2].map(i => lerp(G.horn[0][i], G.horn[1][i], k) * s); }, ivory = (t) => [.62 - t * .06, .55 - t * .02, .40 + t * .06].map(v => v * (.42 + .58 * drgS(0, .3, t))), nail = t => [0, 1, 2].map(i => lerp(.018, G.horn[1][i] * .55, t * .7));
+  const B = DRG_BI, hd = B.head, both = f => { const v0 = horn.count, i0 = horn.ix.length; f(); horn.mirror(v0, i0, false); }, hs = P.horn, seg = q > 1.4 ? 7 : 12;
+  both(() => {
+    drgHorn(horn, hq(.165, .30, .10), [.34, .55, -1], 1.45 * hs * h, .108 * h * (.5 + .5 * hs), hd, hc, { bend: [-.15, .12, .55], rings: 13, n: q > 1.4 ? 14 : 34, seg: seg + 4, pw: .72 }); // the great horns, swept back and tipped forward
+    drgHorn(horn, hq(.255, .16, .06), [.75, .22, -1], .78 * hs * h, .066 * h * (.5 + .5 * hs), hd, hc, { bend: [-.2, .35, .1], rings: 8, n: 18, seg, pw: .75 }); drgHorn(horn, hq(.285, -.0, .07), [.85, -.18, -1], .5 * hs * h, .05 * h * (.5 + .5 * hs), hd, hc, { bend: [-.1, .3, 0], rings: 5, n: 12, seg, pw: .8 });
+    for (let i = 0; i < 4; i++) drgHorn(horn, hq(.185 + .02 * Math.sin(i), .325 - i * .006, .30 + i * .125), [.35, .8, -.75], (.17 - i * .024) * hs * h, .032 * h * (.6 + .4 * hs), hd, hc, { bend: [0, 0, -.3], n: 6, seg: 7 }); // brow
+    for (let i = 0; i < 5; i++) drgHorn(horn, hq(.235 - i * .012, -.185 - i * .006, .22 + i * .15), [.9, -.35, -.7], (.26 - i * .035) * hs * h, .034 * h * (.6 + .4 * hs), B.jaw, hc, { bend: [0, -.1, -.4], n: 7, seg: 7 }); // along the jaw
+    for (let i = 0; i < 3; i++) drgHorn(horn, hq(.03 + i * .006, -.29, 1.24 - i * .13), [.12, -1, -.5], (.17 - i * .03) * hs * h, .028 * h * (.6 + .4 * hs), B.jaw, hc, { bend: [0, 0, -.5], n: 6, seg: 7 }); // beard
+    /* teeth: small ones packed between the big, longest near the front */
+    const tk = P.tooth, up = i => { const t = i / 12; return hq(lerp(.208, .095, Math.pow(t, .9)), -.125, .60 + t * .84); }, lo = i => { const t = i / 11; return hq(lerp(.168, .068, Math.pow(t, .9)), -.175, .6 + t * .75); };
+    for (let i = 0; i < 13; i++) { const f = i === 10 || i === 11 ? 1.9 : i === 5 ? 1.35 : .75 + .25 * Math.sin(i * 2.3); drgHorn(horn, up(i), [.10, -1, -.05], .105 * f * tk * h, .022 * Math.sqrt(f) * h * (.5 + .5 * tk), hd, ivory, { bend: [-.1, 0, -.45], n: 6, seg: 7, pw: .7 }); }
+    for (let i = 0; i < 12; i++) { const f = i === 10 ? 1.7 : i === 6 ? 1.25 : .7 + .25 * Math.sin(i * 1.9); drgHorn(horn, lo(i), [.10, 1, -.05], .095 * f * tk * h, .020 * Math.sqrt(f) * h * (.5 + .5 * tk), B.jaw, ivory, { bend: [-.1, 0, -.4], n: 6, seg: 7, pw: .7 }); }
+    for (const [p, a, f, l] of P.toes) { const c = P.claw * P.lr; drgHorn(horn, [p[0], p[1] + .02 * c, p[2]], [Math.sin(a), .28, Math.cos(a)], .36 * c * (f === 'hand' ? .88 : 1), .072 * c, drgBi(f), nail, { bend: [0, -1.35, 0], n: 12, seg: 9, sink: .9, pw: .62 });  }
+    drgHorn(horn, J.wHa, [.25, .5, 1], .5 * P.wing * (.6 + .4 * P.claw), .07 * P.wing, drgBi('wHa'), nail, { bend: [.3, -.9, 0], n: 12, seg: 9, pw: .65 }); // the hook at the wrist of the wing
+    /* a double row of small studs either side of the spine */
+    if (hs > .4) for (let i = 0; i < 26; i++) { const s = lerp(2.4, PT.hd - .5, i / 25), a = PT.at(s), n = new THREE.Vector3(0, a.t.z, -a.t.y), rr0 = drgTop(prims, a.p, [.42, n.y * .9, n.z * .9]); if (rr0) drgHorn(horn, rr0, [.42, n.y, n.z - .5], .13 * hs * (.6 + .4 * Math.sin(i / 25 * Math.PI)), .045, drgNear(PT, J, s), hc, { n: 5, seg: 6, bend: [0, 0, -.5] }); }
+  });
+  drgHorn(horn, hq(0, .135, 1.34), [0, 1, -.35], .20 * hs * h, .045 * h * (.5 + .5 * hs), hd, hc, { bend: [0, 0, -.8], rings: 3, n: 9, seg }); // nose horn
+  for (let i = 0; i < 4; i++) drgHorn(horn, hq(0, .235 - i * .022, .56 + i * .17), [0, .8, -1], (.12 - i * .014) * hs * h, .028 * h, hd, hc, { n: 5, seg: 7, sb: .6 });
+  yield;
+  /* the crest: blades down the whole length of the spine, tallest over the shoulders and thinning out along the tail */
+  { const step = .34 * Math.pow(P.bl, .8), n = Math.floor((PT.len - 1.4 * h - .5) / step); for (let i = 0; i <= n; i++) { const s = .5 + i * step, a = PT.at(s), k = s / PT.hd, sz = P.spike * (.13 + .40 * drgS(.0, .55, k) * (1 - .38 * drgS(.72, 1.02, k)) + (i % 2 ? 0 : .07)), nn = [0, a.t.z, -a.t.y], tp = drgTop(prims, a.p, nn); if (!tp || s > PT.hd - .1) continue;
+      drgHorn(horn, tp, [0, nn[1] - a.t.y * .75, nn[2] - a.t.z * .75], sz * 1.35, sz * .30, drgNear(PT, J, s), hc, { bend: [0, a.t.y * -.4 - .1, -a.t.z * .75], n: q > 1.4 ? 7 : 12, seg: seg - 2, sb: .26, sink: .5, pw: .85, up: [0, a.t.y, a.t.z] }); } }
+  /* the blade at the end of the tail */
+  { const T = J['tl' + DRG_NT], b = B['tl' + (DRG_NT - 1)], w = P.body * P.tail * (.45 + .55 * P.spike); drgHorn(horn, [T[0], T[1], T[2] + .1], [0, 0, -1], 1.15 * w, .075 * w, b, hc, { n: 12, seg: 8, pw: .9 }); both(() => { for (const [z, l, r] of [[.05, .82, .055], [-.28, .62, .045], [-.52, .4, .035]]) drgHorn(horn, [.02, T[1], T[2] + z * w], [.82, .06, -.75], l * w, r * w, b, hc, { bend: [-.55, 0, -.5], n: 12, seg: 8 }); }); }
+  yield;
+
+  /* fingers of the wing: bone under tight skin, swollen at the joint */
+  const w = P.wing, wv = hide.count, wi = hide.ix.length, fp = (i, t) => { const a = J['f' + i + 'a'], b = J['f' + i + 'b'], c = J['f' + i + 't']; const u = 1 - t, m = [0, 1, 2].map(k => 2 * b[k] - .5 * (a[k] + c[k])); return [0, 1, 2].map(k => u * u * a[k] + 2 * u * t * m[k] + t * t * c[k]); }, fb = (i, t) => { const k = drgS(.38, .56, t); return [[drgBi('f' + i + 'a'), 1 - k], [drgBi('f' + i + 'b'), k]]; };
+  for (let i = 0; i < 4; i++) { const pts = []; for (let k = 0; k <= 40; k++) pts.push(fp(i, k / 40)); drgLoft(hide, pts, t => w * (lerp(.085, .016, Math.pow(t, .8)) + .032 * Math.exp(-(((t - .47) / .045) ** 2)) + .02 * Math.exp(-(((t - .02) / .06) ** 2))), q > 1.4 ? 6 : 10, t => fb(i, t), (t) => [0, 1, 2].map(k => lerp(G.main[k], G.back[k], .35 + .6 * t) * .9), { d: () => [1, .35, 0] }); }
+  hide.mirror(wv, wi, false);
+  /* the sails between them. aD.x: how free the skin is to belly out, aD.y: thickness (it is thick by the bone, and lets less light through) */
+  const NU = q > 1.4 ? 18 : 34, NV = q > 1.4 ? 9 : 18, wv0 = wing.count, wi0 = wing.ix.length, mc = (u, v, x, y, z) => { const n = drgFbm(x * .9 + G.seed % 53, y, z * .9), e = Math.min(v, 1 - v), k = .85 + .5 * n; const o = [0, 1, 2].map(i => lerp(G.mem[i], G.back[i], .62 * Math.exp(-e * 16) + .35 * drgS(.7, 1, u)) * k); if (G.pat === 0 || G.pat === 1) { const s = drgS(.3, .55, Math.sin(u * 15 + n * 3)) * .4; for (let i = 0; i < 3; i++) o[i] = lerp(o[i], G.back[i] * 1.4, s); } return o; };
+  const sail = (nu, nv, pt, bn, free) => { const v0 = wing.count; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, p = pt(u, v); wing.v(p, bn(u, v), mc(u, v, ...p), [v, u], [free(u, v), Math.exp(-Math.min(v, 1 - v) * 18), 0]); } for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = v0 + i * (nv + 1) + j, b = a + 1, c = a + nv + 1, d = c + 1; wing.ix.push(a, b, c, b, d, c); } };
+  const jag = (v, s) => .17 * Math.pow(Math.sin(Math.PI * v), .8) + .012 * Math.sin(v * 31 + s) + .008 * Math.sin(v * 67 + s * 2);
+  for (let f = 0; f < 3; f++) sail(NU, NV, (u, v) => { const t = Math.min(1, u * (1 - jag(v, f))); return drgMix(fp(f, t), fp(f + 1, t), v); }, (u, v) => { const t = u * (1 - jag(v, f)); return fb(f, t).map(b => [b[0], b[1] * (1 - v)]).concat(fb(f + 1, t).map(b => [b[0], b[1] * v])); }, (u, v) => Math.sin(Math.PI * v) * Math.min(1, u * 2) * .5 * w);
+  /* from the last finger to the flank, hung from the arm */
+  { const armP = v => v < .5 ? drgMix(J.wHa, J.wFo, v * 2) : drgMix(J.wFo, [J.wUp[0] + .1, J.wUp[1], J.wUp[2] - .1], v * 2 - 1), fl = u => [lerp(J.wUp[0] + .1, .40 * P.body, u), lerp(J.wUp[1], J.yb + .46 * P.body, drgS(0, .4, u)), lerp(J.wUp[2] - .1, -1.75 * P.bl, u)], tipF = fp(3, 1), hip = fl(1);
+    sail(NU, NV * 2, (u, v) => { const t = u * (1 - 1.25 * jag(v, 5)), top = armP(v), bot = drgMix(tipF, hip, v), L = fp(3, t), Rr = fl(t), c = drgMix(drgMix(J.wHa, armP(1), v), bot, t); return [0, 1, 2].map(k => drgMix(top, bot, t)[k] + drgMix(L, Rr, v)[k] - c[k]); },
+      (u, v) => { const t = u * (1 - 1.25 * jag(v, 5)), top = Math.pow(1 - t, 2.2), o = [[v < .5 ? drgBi('wFo') : drgBi('wUp'), top * Math.min(1, Math.abs(v - .5) * 6 + .5)], [v < .5 ? drgBi('wUp') : drgBi('wFo'), top * Math.max(0, .5 - Math.abs(v - .5) * 6)]]; const r = 1 - top, k = drgS(.0, 1, v); for (const b of fb(3, t)) o.push([b[0], b[1] * r * (1 - k)]); const bz = drgS(.25, .85, t); o.push([B.chest, r * k * (1 - bz)], [B.spine, r * k * bz * .5], [B.hips, r * k * bz * .5]); return o; }, (u, v) => Math.sin(Math.PI * v) * Math.min(1, u * 1.6) * .7 * w); }
+  /* the small sail in front of the elbow */
+  sail(8, NV * 2, (u, v) => { const a = v < .5 ? drgMix(J.wUp, J.wFo, v * 2) : drgMix(J.wFo, J.wHa, v * 2 - 1), f = drgMix([J.wUp[0], J.wUp[1] - .02, J.wUp[2] + .1 * w], J.wHa, v); f[2] -= Math.sin(v * Math.PI) * .24 * w; return drgMix(a, f, u); }, (u, v) => { const k = drgS(.35, .65, v); return [[drgBi('wUp'), 1 - k], [drgBi('wFo'), k]]; }, (u, v) => u * Math.sin(Math.PI * v) * .16 * w);
+  wing.mirror(wv0, wi0, false);
+  /* fans of skin behind the cheeks */
+  { const v0 = wing.count, i0 = wing.ix.length, k = P.frill * h, c = hq(.24, .02, .02), R0 = 5, sp = i => { const a = lerp(.95, -.75, i / (R0 - 1)), l = (.62 - .09 * Math.abs(i - 1.6)) * k; return [c[0] + .30 * l + .02, c[1] + Math.sin(a) * l, c[2] - Math.cos(a) * l * .85]; };
+    for (let i = 0; i < R0 - 1; i++) { const a = sp(i), b = sp(i + 1); sail(7, 7, (u, v) => { const t = u * (1 - .22 * Math.sin(Math.PI * v)); return drgMix(c, drgMix(a, b, v), t); }, () => [[hd, 1]], () => 0); } wing.mirror(v0, i0, false);
+    both(() => { for (let i = 0; i < R0; i++) { const a = sp(i); drgHorn(horn, c, [a[0] - c[0], a[1] - c[1], a[2] - c[2]], Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]) * 1.04, .02 * k + .008, hd, hc, { n: 8, seg: 6 }); } }); }
+  yield;
+  /* tongue: long, grooved and forked */
+  { const c = t => [.34 - t * .12, .045, .06 + t * .02], j = [[B.jaw, 1]]; const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push(hq(0, -.175 + .035 * Math.sin(t * 3), .42 + t * .72)); } drgLoft(flesh, pts, t => .07 * h * Math.pow(1 - t * .72, .8), 12, () => j, c, { sn: .36 }); const v0 = flesh.count, i0 = flesh.ix.length; drgLoft(flesh, [[.018, -.146, 1.12], [.03, -.142, 1.2], [.048, -.142, 1.28], [.07, -.15, 1.34]].map(p => hq(...p)), t => .021 * h * (1 - t * .9), 8, () => j, c, { sn: .6 }); flesh.mirror(v0, i0, false); }
+
+  /* ---------- skeleton ---------- */
+  const bones = DRG_B.map(([n]) => { const b = new THREE.Bone(); b.name = n; return b; }), side = /^(.*?)(L|R)$/, bp = DRG_B.map(([n]) => { const m = side.exec(n), k = J[n] || J[m[1]]; return m && m[2] === 'R' ? [-k[0], k[1], k[2]] : k; });
+  DRG_B.forEach(([, p], i) => { if (p) { const j = DRG_BI[p]; bones[j].add(bones[i]); bones[i].position.set(bp[i][0] - bp[j][0], bp[i][1] - bp[j][1], bp[i][2] - bp[j][2]); } else bones[i].position.set(...bp[i]); });
+  const g = new THREE.Group(); g.add(bones[0]); g.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones), add = (G, mat, sh = true) => { const geo = G.build(); yieldTris += G.ix.length / 3; const m = new THREE.SkinnedMesh(geo, mat); m.bind(skel, new THREE.Matrix4()); m.castShadow = sh; m.receiveShadow = true; m.frustumCulled = false; g.add(m); return m; }; let yieldTris = 0;
+  const M = { hide: drgHide(P, U), horn: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .38, metalness: .05 }), wing: drgWingMat(U), flesh: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .25 }) };
+  add(hide, M.hide); yield; add(horn, M.horn); add(wing, M.wing); add(flesh, M.flesh, false); yield;
+  /* eyes, with lids that close */
+  const em = new THREE.MeshStandardMaterial({ map: drgEyeTex(G), roughness: .06, metalness: 0, emissive: 0xffffff, emissiveIntensity: .35 }); em.emissiveMap = em.map; const eyes = [], eg = new THREE.SphereGeometry(P.eyeR, 28, 20), lg = new THREE.SphereGeometry(P.eyeR * 1.07, 22, 12, 0, TAU, 0, Math.PI * .5), lm = new THREE.MeshStandardMaterial({ color: new THREE.Color(...G.main).lerp(new THREE.Color(...G.back), .75).multiplyScalar(.8), roughness: .5, side: THREE.DoubleSide });
+  for (const s of [1, -1]) { const e = new THREE.Group(); e.position.set(s * P.eyeAt[0], P.eyeAt[1] - H[1], P.eyeAt[2] - H[2]); const ball = new THREE.Mesh(eg, em), piv = new THREE.Group(); ball.rotation.y = s * 1.08; e.add(ball); const lid = new THREE.Mesh(lg, lm); piv.add(lid); piv.rotation.y = s * 1.08; e.add(piv); lid.rotation.x = -.42; lid.rotation.z = -s * .22; bones[hd].add(e); eyes.push({ ball, lid, s, y0: ball.rotation.y }); }
+  const mouth = new THREE.Object3D(); mouth.position.set(0, -.15 * h, (.55 + .82 * sn) * h); bones[hd].add(mouth);
+  const bind = Object.fromEntries(DRG_B.map(([n], i) => [n, new THREE.Vector3(...bp[i])])), tipV = {}; for (const s of ['L', 'R']) for (let i = 0; i < 4; i++) { const t = J['f' + i + 't']; tipV['f' + i + s] = new THREE.Vector3(s === 'L' ? t[0] : -t[0], t[1], t[2]); }
+  g.userData = { stage, P, J, G, U, M, bones: Object.fromEntries(DRG_B.map(([n], i) => [n, bones[i]])), bind, tipV, eyes, mouth, tris: yieldTris, skel };
+  return g;
+}
+/* the point where a ray from the spine comes out through the hide, so horns and spines are rooted in it */
+function drgTop(prims, p, d) { const l = Math.hypot(...d); d = d.map(v => v / l); if (drgF(prims, ...p) > .05) return null; let t = 0; for (let i = 0; i < 60; i++) { const v = drgF(prims, p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t); if (v > -.002) break; t += Math.max(.008, -v * .7); if (t > 2.5) return null; } return [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t]; }
+/* which bone of the spine carries a point s along it */
+function drgNear(PT, J, s) { const p = PT.at(s).p; let b = 'hips', bd = 1e9; const N = ['hips', 'spine', 'chest']; for (let i = 0; i < DRG_NN; i++) N.push('nk' + i); for (let i = 0; i < DRG_NT; i++) N.push('tl' + i); for (const n of N) { const a = J[n], i = /^(nk|tl)(\d+)$/.exec(n), c = i ? (i[1] === 'nk' ? J['nk' + (+i[2] + 1)] || J.head : J['tl' + (+i[2] + 1)]) : a, dy = c[1] - a[1], dz = c[2] - a[2], ll = dy * dy + dz * dz, t = ll ? clamp(((p[1] - a[1]) * dy + (p[2] - a[2]) * dz) / ll, 0, 1) : 0, d = Math.hypot(p[1] - a[1] - dy * t, p[2] - a[2] - dz * t) - (i ? .02 : 0); if (d < bd - 1e-4) { bd = d; b = n; } } return DRG_BI[b]; }
+function drgRun(gen) { let r; while (!(r = gen.next()).done); return r.value; }
+
+/* ================= The pet dragon: how it moves =================
+   Every bone is given the way it should point in the dragon's own space, and the turn between it and its parent is worked out from that.
+   The legs reach for a spot on the ground (or for a boat), the neck looks at a target, the tail and wing tips trail behind what leads them. */
+const DRQ = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), e: new THREE.Vector3(), q: new THREE.Quaternion(), r: new THREE.Quaternion(), s: new THREE.Quaternion(), i: new THREE.Quaternion(), m: new THREE.Matrix4(), X: new THREE.Vector3(1, 0, 0), Y: new THREE.Vector3(0, 1, 0), Z: new THREE.Vector3(0, 0, 1), eu: new THREE.Euler() };
+/* where the wing bones point when the wing is shut, and which way the skin then faces: [direction, facing] for the left wing */
+const DRG_FOLD = { wUp: [[.30, .50, -.80], [.86, .30, .42]], wFo: [[.05, .30, .95], [.97, .20, -.08]], wHa: [[.02, .20, -1], [.99, .12, .02]], f0a: [[.01, .26, -1], [.99, .10, .02]], f1a: [[.03, .14, -1], [.99, .10, .02]], f2a: [[.05, .01, -1], [.99, .10, .03]], f3a: [[.08, -.14, -1], [.99, .10, .04]], f0b: [[-.10, .12, -1], [.99, .08, .03]], f1b: [[-.09, .02, -1], [.99, .08, .03]], f2b: [[-.06, -.10, -1], [.99, .08, .03]], f3b: [[-.03, -.24, -1], [.99, .08, .03]] };
+function drgPose0() { return { fold: 1, amp: 0, ph: 0, dih: 0, tw: 0, lift: 0, pitch: 0, roll: 0, neck: 0, neckY: 0, curl: 0, headP: 0, headY: 0, headR: 0, jaw: .02, tailY: 0, tailP: 0, tailC: 0, tuck: 0, grab: 0, grip: 0, lid: 0, heat: 0, bil: 0, breath: 0, spread: 0, sweep: 0 }; }
+function drgRig(D) {
+  const u = D.userData, B = u.bones, bind = u.bind, Rg = u.rig = { S: drgPose0(), Q: {}, foldQ: {}, dir: {}, len: {}, ty: new Float32Array(DRG_NT), tp: new Float32Array(DRG_NT), t: 0, foot: {}, last: 0 };
+  for (const [n] of DRG_B) Rg.Q[n] = new THREE.Quaternion();
+  const seg = (a, b) => { const v = new THREE.Vector3().subVectors(b, a), l = v.length(); return [v.divideScalar(l || 1), l]; };
+  for (const s of ['L', 'R']) { for (const [a, b] of [['thigh', 'shin'], ['shin', 'hock'], ['hock', 'foot'], ['arm', 'fore'], ['fore', 'wrist'], ['wrist', 'hand'], ['wUp', 'wFo'], ['wFo', 'wHa']]) [Rg.dir[a + s], Rg.len[a + s]] = seg(bind[a + s], bind[b + s]);
+    Rg.dir['wHa' + s] = new THREE.Vector3(s === 'L' ? .95 : -.95, 0, -.3).normalize(); for (let i = 0; i < 4; i++) { Rg.dir['f' + i + 'a' + s] = seg(bind['f' + i + 'a' + s], bind['f' + i + 'b' + s])[0]; Rg.dir['f' + i + 'b' + s] = seg(bind['f' + i + 'b' + s], u.tipV['f' + i + s])[0]; }
+    for (const k in DRG_FOLD) { const m = s === 'L' ? 1 : -1, F = DRG_FOLD[k], basis = (d, n) => { const x = d.clone().normalize(), z = new THREE.Vector3().crossVectors(x, n).normalize(), y = new THREE.Vector3().crossVectors(z, x); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
+      const q0 = basis(Rg.dir[k + s], new THREE.Vector3(0, 1, 0)), q1 = basis(new THREE.Vector3(F[0][0] * m, F[0][1], F[0][2]), new THREE.Vector3(F[1][0] * m, F[1][1], F[1][2])); Rg.foldQ[k + s] = q1.multiply(q0.invert()); }
+    for (const f of ['foot', 'hand']) Rg.foot[f + s] = { on: true, p: bind[f + s].clone() }; }
+  return Rg;
+}
+/* give a bone its turn in the dragon's own space */
+function drgSet(D, Rg, n, par, q) { Rg.Q[n].copy(q); D.userData.bones[n].quaternion.copy(DRQ.i.copy(Rg.Q[par]).invert().multiply(q)); }
+/* a leg reaching for a point: the shank is set first, then the two long bones bend to meet it */
+function drgLeg(D, Rg, s, N, par, tgt, shank, pole) {
+  const u = D.userData, b = u.bind, Qp = Rg.Q[par], [n1, n2, n3, n4] = N, V = DRQ, l1 = Rg.len[n1 + s], l2 = Rg.len[n2 + s], l3 = Rg.len[n3 + s];
+  const hip = V.a.subVectors(b[n1 + s], b[par]).applyQuaternion(Qp).add(Rg['P' + par]), ank = V.b.copy(tgt).addScaledVector(shank, -l3), d = V.c.subVectors(ank, hip); let L = d.length(); const mx = (l1 + l2) * .995; if (L > mx) { d.multiplyScalar(mx / L); L = mx; ank.copy(hip).add(d); } L = Math.max(L, Math.abs(l1 - l2) + .05); d.normalize();
+  const ca = clamp((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1), p = V.d.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(), knee = V.e.copy(hip).addScaledVector(d, ca * l1).addScaledVector(p, Math.sqrt(1 - ca * ca) * l1);
+  const aim = (n, pr, to) => { const f = _drA.copy(Rg.dir[n + s]).applyQuaternion(Qp); V.q.setFromUnitVectors(f, to).multiply(Qp); drgSet(D, Rg, n + s, pr, V.q); };
+  aim(n1, par, _drB.subVectors(knee, hip).normalize()); aim(n2, n1 + s, _drB.subVectors(ank, knee).normalize()); aim(n3, n2 + s, _drB.subVectors(tgt, ank).normalize());
+}
+const _drA = new THREE.Vector3(), _drB = new THREE.Vector3(), _drC = new THREE.Vector3(), _drD = new THREE.Vector3(), _drE = new THREE.Vector3(), _drQ = new THREE.Quaternion(), _drR = new THREE.Quaternion(), _drT = new THREE.Quaternion();
+/* one frame: S says how far into each posture it is; this turns that into bones */
+function drgPoseApply(D, dt) {
+  const u = D.userData, Rg = u.rig, S = Rg.S, B = u.bones, b = u.bind, Q = Rg.Q, V = DRQ, P = u.P, e = V.eu; Rg.t += dt;
+  const flap = lag => Math.sin(S.ph - lag), up = S.amp, br = Math.sin(S.breath) * .5 + .5;
+  /* body */
+  const bob = -flap(.35) * up * .26 * P.wing; B.root.position.set(b.root.x, b.root.y + S.lift + bob, b.root.z); V.q.setFromEuler(e.set(S.pitch + flap(1.2) * up * .035, 0, S.roll)); Q.root.copy(V.q); B.root.quaternion.copy(V.q);
+  const Rx = (n, par, x, y = 0, z = 0) => { V.r.setFromEuler(e.set(x, y, z)); drgSet(D, Rg, n, par, V.s.copy(Q[par]).multiply(V.r)); };
+  Rx('hips', 'root', S.curl * .22 + flap(.9) * up * .04); Rx('spine', 'root', -S.curl * .06); Rx('chest', 'spine', -S.curl * .14 - flap(.6) * up * .05); B.chest.scale.setScalar(1 + br * .012); B.spine.scale.set(1 + br * .016, 1 + br * .01, 1);
+  /* neck and head: the bend is shared out along the neck, an S when it is drawn up */
+  let par = 'chest'; const nb = S.neck, sway = Math.sin(Rg.t * .7) * .012; for (let i = 0; i < DRG_NN; i++) { const t = i / (DRG_NN - 1), s1 = Math.sin(t * Math.PI * 1.05 + .15), bend = nb * .30 * (1 - t * .7) + S.curl * (t < .45 ? -.16 : .20) * 1.1; Rx('nk' + i, par, bend + flap(1.4 + t) * up * .022 + sway, S.neckY / DRG_NN * (1 + .3 * s1), 0); par = 'nk' + i; }
+  /* the head is held level and turned to look: its own turn is measured from the body, not from the neck */
+  V.r.setFromEuler(e.set(S.headP, S.headY, S.headR, 'YXZ')); drgSet(D, Rg, 'head', par, V.s.copy(Q.root).multiply(_drQ.setFromEuler(e.set(-S.pitch * .8, 0, -S.roll * .6))).multiply(V.r)); e.order = 'XYZ'; Rx('jaw', 'head', S.jaw);
+  /* tail: each joint follows the one before it a little late */
+  par = 'hips'; const k = Math.min(1, dt * 7), sw = Math.sin(Rg.t * .9) * .05 * (1 - up * .5); for (let i = 0; i < DRG_NT; i++) { const t = i / DRG_NT, ty = (i ? Rg.ty[i - 1] : S.tailY) * .97 + Math.sin(Rg.t * 1.1 - i * .55) * .018 + sw * .3, tp = (i ? Rg.tp[i - 1] * .92 + S.tailC * (t > .35 ? .05 : -.02) : S.tailP) + flap(1.8 + i * .28) * up * .028; Rg.ty[i] += (ty - Rg.ty[i]) * k; Rg.tp[i] += (tp - Rg.tp[i]) * k; Rx('tl' + i, par, Rg.tp[i], Rg.ty[i]); par = 'tl' + i; }
+  /* where the hips and the chest have got to, for the legs to hang from */
+  const place = (n, p) => (Rg['P' + n] || (Rg['P' + n] = new THREE.Vector3())).subVectors(b[n], b[p]).applyQuaternion(Q[p]).add(p === 'root' ? B.root.position : Rg['P' + p]); place('hips', 'root'); place('spine', 'root'); place('chest', 'spine');
+  const lg = P.leg, bl = P.bl; for (const s of ['L', 'R']) { const m = s === 'L' ? 1 : -1;
+    /* back legs: planted, folded away under the tail, or stretched down with the claws open */
+    const fb = b['foot' + s], T = _drC.copy(fb), hp = Rg.Phips, sh = _drD.set(0, -.86, .42); const tk = S.tuck, gr = S.grab;
+    if (tk > 0) { _drE.set(m * .52 * P.body, -.72 * lg, -2.05 * bl - .25).applyQuaternion(Q.root).add(hp); T.lerp(_drE, tk); sh.lerp(_drA.set(0, -.12, -1).applyQuaternion(Q.root), tk); }
+    if (gr > 0) { _drE.set(m * .62 * P.body, -1.98 * lg, .75 * bl).applyQuaternion(Q.root).add(hp); T.lerp(_drE, gr); sh.lerp(_drA.set(0, -.92, .28).applyQuaternion(Q.root), gr); } sh.normalize();
+    _drE.set(m * .28, .1, 1).applyQuaternion(Q.root); drgLeg(D, Rg, s, ['thigh', 'shin', 'hock', 'foot'], 'hips', T, sh, _drE.clone()); V.s.identity(); if (tk > 0 || gr > 0) V.s.slerp(_drQ.copy(Q.root).multiply(_drR.setFromAxisAngle(V.X, lerp(1.15, .35 + S.grip * .5, gr))), Math.max(tk, gr)); drgSet(D, Rg, 'foot' + s, 'hock' + s, V.s);
+    /* front legs */
+    const T2 = _drC.copy(b['hand' + s]), sh2 = _drD.set(0, -.99, .10); if (tk > 0) { _drE.set(m * .60 * P.body, -.92 * lg, .02 * bl).applyQuaternion(Q.root).add(Rg.Pchest); T2.lerp(_drE, tk); sh2.lerp(_drA.set(0, -.25, -.95).applyQuaternion(Q.root), tk).normalize(); }
+    if (Rg.reach) { T2.lerp(_drE.set(m * .7 * P.body, -1.5 * lg, 1.3 * bl).applyQuaternion(Q.root).add(Rg.Pchest), Rg.reach * .8); }
+    _drE.set(m * .35, .05, -1).applyQuaternion(Q.root); drgLeg(D, Rg, s, ['arm', 'fore', 'wrist', 'hand'], 'chest', T2, sh2, _drE.clone()); V.s.identity(); if (tk > 0) V.s.slerp(_drQ.copy(Q.root).multiply(_drR.setFromAxisAngle(V.X, 1.35)), tk); drgSet(D, Rg, 'hand' + s, 'wrist' + s, V.s);
+    /* wings. The stroke travels outwards: the hand lags the arm, and the wing half shuts on its way up */
+    const upk = Math.max(0, Math.cos(S.ph - .35)) * up, f = clamp(S.fold, 0, 1), fl = clamp(f + upk * .26, 0, 1);
+    const W = (n, pn, lag, amp, ff) => { const an = S.dih + flap(lag) * up * amp; _drQ.identity().slerp(Rg.foldQ[n + s], ff); _drR.setFromAxisAngle(V.Z, m * an * (1 - f * .85)); _drT.setFromAxisAngle(V.X, (S.tw + Math.cos(S.ph - lag) * up * -.20) * (1 - f)); V.s.copy(Q.chest).multiply(_drR); if (S.sweep) V.s.multiply(_drA && V.r.setFromAxisAngle(V.Y, m * S.sweep * (1 - f))); V.s.multiply(_drT).multiply(_drQ); drgSet(D, Rg, n + s, pn, V.s); };
+    W('wUp', 'chest', 0, .52, fl * .8 + f * .2); W('wFo', 'wUp' + s, .42, .66, fl * .9 + f * .1); W('wHa', 'wFo' + s, .85, .80, lerp(fl, f, .25)); for (let i = 0; i < 4; i++) { W('f' + i + 'a', 'wHa' + s, .9 + i * .05, .84, lerp(fl * .8, f, .5)); W('f' + i + 'b', 'f' + i + 'a' + s, 1.32 + i * .06, .92, lerp(fl * .6, f, .6)); }
+  }
+  /* the skin of the wing fills on the way down and slackens on the way up; shut, it hangs in folds */
+  u.U.uBil.value = (Math.cos(S.ph - .6) * up * -.42 + S.bil) * (1 - S.fold); u.U.uFoldK.value = S.fold * .18; u.U.uHeat.value = S.heat;
+  const lid = clamp(S.lid, 0, 1); for (const E of u.eyes) { E.lid.rotation.x = lerp(-.42, .98, lid); E.ball.rotation.y = E.y0 + (Rg.eyeY || 0) * .3; E.ball.rotation.x = (Rg.eyeP || 0) * .25; }
+}
+/* ease every part of the posture towards where it is wanted; want lists only what matters, the rest go to rest */
+function drgEase(S, want, dt, rate = 4) { for (const k in want) { const w = want[k], r = Array.isArray(w) ? w[1] : rate, v = Array.isArray(w) ? w[0] : w; S[k] += (v - S[k]) * Math.min(1, dt * r); } }
+const DRG_SIT = { fold: 1, amp: 0, dih: 0, tw: 0, lift: -.34, pitch: -.20, roll: 0, neck: -.55, curl: .9, jaw: .02, tailP: .03, tailC: .12, tuck: 0, grab: 0, grip: 0, bil: 0, sweep: 0 };
+const DRG_FLY = { fold: 0, amp: 1, dih: .12, tw: 0, lift: 0, pitch: 0, neck: 1.25, curl: .15, jaw: .02, tailP: .02, tailC: 0, tuck: 1, grab: 0, grip: 0, bil: .1, sweep: 0 };
+
+/* ================= The pet dragon: the egg, its nest and the hatching =================
+   The shell is one mesh of overlapping plates, modelled rather than painted. It is already cut into shards that fit together exactly;
+   the cracks follow the cuts, and when it hatches each shard is thrown off as a piece of its own (worked out on the graphics card). */
+function drgEgg(G) {
+  const lo = MOBILE || (typeof POTATO !== 'undefined' && POTATO), NU = lo ? 180 : 360, NV = lo ? 126 : 240, H = 1.5, RD = .56, r = drgRnd(G.seed + 3), g = new THREE.BufferGeometry(), rows = 17, per = 20;
+  const prof = v => { const y = Math.cos(v * Math.PI), k = Math.sin(v * Math.PI); return [k * RD * (1 - .17 * y - .05 * y * y), (y * (y > 0 ? 1.08 : .92) + .92) * H * .5]; }; // blunt below, narrower above
+  const seeds = []; for (let i = 0; i < 17; i++) { const v = i < 3 ? .1 + r() * .1 : .16 + (i - 3) / 14 * .72, a = i * 2.39996 + r() * .5, q = prof(v); seeds.push([Math.cos(a) * q[0], q[1], Math.sin(a) * q[0]]); }
+  /* height of the plates at (a round the egg, v down it): each hangs over the one below */
+  const plate = (u, v) => { const V = Math.pow(v, .94) * rows; let best = 0, id = 0, cr = 0; for (let j = Math.floor(V) + 1; j >= Math.floor(V) - 1; j--) { const of = (((j % 2) + 2) % 2) * .5, U = u * per - of, i = Math.floor(U), a = (V - j - .12) / 1.42, b = (U - i - .5) * 2 * (.86 + .1 * a); if (a < 0 || a > 1) continue; const wd = a < .55 ? 1.06 : 1.06 * Math.sqrt(Math.max(0, 1 - ((a - .55) / .45) ** 2)), e = wd - Math.abs(b); if (e <= 0) continue;
+      const h = .22 + a * .78 - .30 * b * b + .10 * Math.exp(-b * b * 26) * a, q = h * Math.min(1, e * 7); if (q > best) { best = q; id = (Math.abs(Math.sin(((i % per) + per) % per * 12.9 + j * 78.2)) * 43758.5) % 1; cr = Math.min(1, e * 3.2) * (.45 + .55 * a); } } return [best, id, cr]; };
+  const P = [], C = [], D = [], col = [0, 0, 0], ix = [], sh = [];
+  for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const u = (i % NU) / NU, v = clamp(j / NV, .0005, .9995), a = u * TAU, q = prof(v), t = plate(u, v), pole = drgS(0, .05, Math.min(v, 1 - v)), d = 1 + (t[0] * .115 * pole + drgFbm(Math.cos(a) * 9, v * 26, Math.sin(a) * 9) * .006), x = Math.cos(a) * q[0] * d, z = Math.sin(a) * q[0] * d, y = q[1] + (t[0] * -.03) * pole; P.push(x, y, z);
+    const n = drgFbm(x * 3 + 5, y * 3, z * 3), k = clamp(.5 + n * .9 + (y / H - .5) * .9, 0, 1); const vn = drgS(.955, .995, 1 - Math.abs(drgFbm(x * 4.2 + 3, y * 4.2, z * 4.2))) * .55, dk = 1 - .45 * drgS(.1, .5, drgFbm(x * 11, y * 11 + 4, z * 11)); for (let c = 0; c < 3; c++) { const md = G.back[c] * 1.5; col[c] = lerp(k < .5 ? lerp(G.main[c] * .85, md, drgS(.1, .5, k)) : lerp(md, G.acc[c] * .8, drgS(.5, .95, k)), [.75, .50, .16][c], vn) * (.30 + .80 * t[2]) * (.78 + .44 * t[1]) * dk; } const tip = drgS(.72, 1, t[0]) * .5; for (let c = 0; c < 3; c++) C.push(lerp(col[c], G.belly[c] * .9, tip * .55)); D.push(1 - t[2] * pole, t[1]); }
+  /* cut it up: the ragged lines run between neighbouring seeds */
+  const near = (x, y, z) => { const w = drgFbm(x * 7, y * 7, z * 7) * .16, w2 = drgFbm(y * 7 + 9, z * 7, x * 7) * .16; let a = 9, b = 9, k = 0; seeds.forEach((s, n) => { const d = Math.hypot(x + w - s[0], y + w2 - s[1], z - w - s[2]); if (d < a) { b = a; a = d; k = n; } else if (d < b) b = d; }); return [k, b - a]; };
+  const nr = P.length / 3, nd = []; for (let i = 0; i < nr; i++) nd.push(near(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const idx = []; for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; idx.push(a, b, c, b, d, c); } g.setIndex(idx); g.computeVertexNormals();
+  const N = g.attributes.normal; for (let j = 0; j <= NV; j++) { const a = j * (NU + 1), b = a + NU, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1; N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l); }
+  /* every shard gets its own points, outside and in, so it can fly off whole */
+  const op = [], on = [], oc = [], od = [], oi = [], mp = new Map(), cen = seeds.map(s => s), pt = (i, s, inn) => { const k = (i * 32 + s) * 2 + (inn ? 1 : 0); let m = mp.get(k); if (m != null) return m; m = op.length / 3; mp.set(k, m); const f = inn ? .90 : 1, sg = inn ? -1 : 1; op.push(P[i * 3] * f, (P[i * 3 + 1] - H * .46) * f + H * .46, P[i * 3 + 2] * f); on.push(N.getX(i) * sg, N.getY(i) * sg, N.getZ(i) * sg); if (inn) oc.push(.55, .47, .34); else oc.push(C[i * 3], C[i * 3 + 1], C[i * 3 + 2]); od.push(D[i * 2], D[i * 2 + 1], nd[i][1], inn ? 1 : 0); sh.push(...cen[s], s); return m; };
+  for (let t = 0; t < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2], s = nd[a][0]; oi.push(pt(a, s), pt(b, s), pt(c, s)); if ((t / 3 | 0) % 1 === 0) oi.push(pt(a, s, 1), pt(c, s, 1), pt(b, s, 1)); }
+  const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(op, 3)); e.setAttribute('normal', new THREE.Float32BufferAttribute(on, 3)); e.setAttribute('color', new THREE.Float32BufferAttribute(oc, 3)); e.setAttribute('aE', new THREE.Float32BufferAttribute(od, 4)); e.setAttribute('aS', new THREE.Float32BufferAttribute(sh, 4)); e.setIndex(new THREE.Uint32BufferAttribute(oi, 1));
+  const U = { uT: { value: 0 }, uCrack: { value: 0 }, uBreak: { value: -1 }, uGlow: { value: 0 }, uHot: { value: new THREE.Color(...G.acc).lerp(new THREE.Color(1, .45, .1), .6) }, uFl: { value: 0 } };
+  const VS = `attribute vec4 aE,aS;varying vec4 vE;varying vec3 vO;uniform float uBreak,uFl;
+mat3 eRot(vec3 a,float t){float c=cos(t),s=sin(t),k=1.-c;return mat3(k*a.x*a.x+c,k*a.x*a.y+s*a.z,k*a.x*a.z-s*a.y,k*a.x*a.y-s*a.z,k*a.y*a.y+c,k*a.y*a.z+s*a.x,k*a.x*a.z+s*a.y,k*a.y*a.z-s*a.x,k*a.z*a.z+c);}
+mat3 eR;vec3 eMove(vec3 p){eR=mat3(1.);if(uBreak<0.||aS.w>15.5&&false)return p;float id=aS.w,h1=fract(sin(id*12.9898+3.)*43758.5),h2=fract(sin(id*78.233+1.)*9631.7),dl=.26*(1.-aS.y/1.5)+.12*h1,t=max(0.,uBreak-dl);vec3 o=normalize(vec3(aS.x,.16,aS.z)+1e-4);
+  vec3 v=o*(1.3+1.9*h1)+vec3(0.,1.6+2.0*h2+aS.y*.8,0.);float y0=aS.y+.05,tl=(v.y+sqrt(v.y*v.y+19.6*max(0.,y0-uFl-.07)))/9.8,q=min(t,tl);vec3 c=aS.xyz+v*q;c.y=aS.y+v.y*q-4.9*q*q;float tb=max(0.,t-tl);if(t>=tl){float bt=min(tb,.42);c.xz+=o.xz*bt*.9;c.y+=max(0.,1.9*bt-4.5*bt*bt);}
+  vec3 ax=normalize(vec3(o.z,0.,-o.x)+1e-5);eR=eRot(ax,(1.5708+3.14159*floor(h1*3.))*min(1.,t/(tl+.42)));vec3 w=c+eR*(p-aS.xyz);w.y=max(w.y,uFl+.012);return w;}`;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .32 }); const dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  mat.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VS).replace('#include <beginnormal_vertex>', 'vec3 eP=eMove(position);vec3 objectNormal=eR*normal;').replace('#include <begin_vertex>', 'vec3 transformed=eP;vE=aE;vO=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vE;varying vec3 vO;uniform float uT,uCrack,uGlow;uniform vec3 uHot;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.22+.3*vE.y,.8,max(vE.x*.6,vE.w));').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*(1.-vE.w);')
+      .replace('#include <emissivemap_fragment>', `{float pu=.62+.38*sin(uT*2.1+vO.y*3.5),cr=(1.-smoothstep(.006*uCrack,.020+.034*uCrack,vE.z))*step(.02,uCrack)*smoothstep(1.-uCrack*1.25,1.12-uCrack*1.1,.5+.5*sin(vO.x*5.+vO.y*3.7+vO.z*4.3));
+  totalEmissiveRadiance+=uHot*pow(vE.x,2.4)*uGlow*pu*(1.-vE.w)*1.25+mix(uHot,vec3(1.,.42,.08),.75)*cr*(1.3+pu*1.1)*(1.-vE.w)+uHot*vE.w*uCrack*.5;diffuseColor.rgb*=1.-.8*cr;float fr=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);totalEmissiveRadiance+=uHot*fr*.16;}`); };
+  dep.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VS).replace('#include <begin_vertex>', 'vec3 transformed=eMove(position);'); };
+  const m = new THREE.Mesh(e, mat); m.customDepthMaterial = dep; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; const o = new THREE.Group(); o.add(m); o.userData = { U, H, mesh: m, G, tris: oi.length / 3 }; return o;
+}
+/* the nest: some three hundred bent twigs laid round and over one another, straw, moss, and a few shells and stones from the beach */
+function drgNest(seed = 5) {
+  const r = drgRnd(seed), q = (a, b) => a + r() * (b - a), G = new DrgGeo(), lo = MOBILE || (typeof POTATO !== 'undefined' && POTATO), one = () => [[0, 1]];
+  const twig = (n, rad, y0, y1, R0, R1, w, c0, c1, seg) => { for (let i = 0; i < n; i++) { const a = q(0, TAU), R = q(R0, R1), L = q(.5, 1.25), dir = r() < .5 ? 1 : -1, til = q(-.34, .34), y = q(y0, y1), pts = [], k = 5, off = q(-.22, .22), br = q(.6, 1.1); for (let j = 0; j <= k; j++) { const t = j / k - .5, A = a + dir * t * L / R, rr0 = R + off * t * 2 + q(-.02, .02) + Math.abs(t) * .10; pts.push([Math.cos(A) * rr0, Math.max(.02, y + til * t * L + q(-.015, .015)), Math.sin(A) * rr0]); }
+      const c = drgMix(c0, c1, r()); drgLoft(G, pts, t => w * q(.8, 1.2) * br * (1 - t * .55), seg, one, t => c.map(v => v * (.75 + .3 * Math.sin(t * 19 + i)))); } };
+  const K = lo ? .5 : 1; twig(Math.round(210 * K), 0, .05, .44, .74, 1.10, .026, [.10, .06, .035], [.26, .17, .10], 6); twig(Math.round(120 * K), 0, .10, .52, .68, 1.0, .014, [.20, .14, .08], [.42, .30, .17], 5); twig(Math.round(260 * K), 0, .06, .30, .15, .78, .006, [.45, .34, .14], [.66, .52, .24], 4); // branches, sticks, straw
+  const m = new THREE.Mesh(G.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 })); m.castShadow = m.receiveShadow = true; const g = new THREE.Group(); g.add(m);
+  const moss = new THREE.SphereGeometry(1, 20, 10); { const p = moss.attributes.position; for (let i = 0; i < p.count; i++) { const n = drgFbm(p.getX(i) * 4, p.getY(i) * 4, p.getZ(i) * 4); p.setXYZ(i, p.getX(i) * (1 + n * .2), p.getY(i) * (1 + n * .3), p.getZ(i) * (1 + n * .2)); } moss.computeVertexNormals(); }
+  const bed = new THREE.Mesh(moss, new THREE.MeshStandardMaterial({ color: 0x5b6a34, roughness: 1 })); bed.scale.set(.86, .16, .86); bed.position.y = .06; bed.receiveShadow = true; g.add(bed);
+  for (let i = 0; i < 12; i++) { const a = q(0, TAU), s = q(.05, .12), R = q(.98, 1.22), st = new THREE.Mesh(moss, new THREE.MeshStandardMaterial({ color: [0xd9d4c6, 0x9a958a, 0xb8ab95, 0xe9e2d4][i % 4], roughness: .7 })); st.scale.set(s * 1.3, s * .8, s); st.position.set(Math.cos(a) * R, s * .5, Math.sin(a) * R); st.rotation.y = q(0, 6); st.castShadow = true; g.add(st); }
+  return g;
+}
+
+/* ================= The pet dragon: fire =================
+   Not a looped picture: a small fluid simulation. The breath is a jet of burning fuel. Each parcel carries its own momentum, fuel, heat
+   and soot. Fuel burns and heats it; heat makes it swell and rise; it radiates (as the fourth power of its temperature) and mixes with
+   cold air, so it dims from white through orange to red and is left as smoke. The parcels share one coarse grid of air: they drag it
+   along, are carried by it, are pushed out of crowded cells and curl in its shear. They break on hulls, fan out over the water and set
+   light to what they touch. A burning boat keeps burning on its own fuel, heats its neighbours and is put out by the sea. */
+var DF = { n: 0, max: MOBILE ? 620 : 2300, m: null, wind: [.9, 0, .5], pools: [], t: 0, glow: [], grid: new Map(), solids: [], floor: null, amb: 1 };
+const DF_C = 2.4; // the size of one cell of air, in metres
+function dfNoiseTex() {
+  const N = 256, r = drgRnd(42), lay = [4, 8, 16, 32, 64].map(n => { const v = new Float32Array(n * n * 2); for (let i = 0; i < v.length; i++) v[i] = r(); return [n, v]; }), d = new Uint8Array(N * N * 4), sm = t => t * t * (3 - 2 * t);
+  const s = (L, x, y, c) => { const n = L[0], v = L[1]; x *= n; y *= n; const i = Math.floor(x), j = Math.floor(y), u = sm(x - i), w = sm(y - j), g = (a, b) => v[((b % n) * n + a % n) * 2 + c]; return lerp(lerp(g(i, j), g(i + 1, j), u), lerp(g(i, j + 1), g(i + 1, j + 1), u), w); };
+  for (let y = 0, q = 0; y < N; y++) for (let x = 0; x < N; x++, q += 4) { const X = x / N, Y = y / N; let a = 0, b = 0, w = .5, f = 0, tw = 0; for (const L of lay) { const p = s(L, X, Y, 0); a += p * w; b += (1 - Math.abs(2 * p - 1)) * w; f += s(L, X, Y, 1) * w; tw += w; w *= .56; } d[q] = 255 * a / tw; d[q + 1] = 255 * b / tw; d[q + 2] = 255 * f / tw; d[q + 3] = 255; }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
+function dfInit() {
+  if (DF.m) return; const M = DF.max, A = k => (DF[k] = new Float32Array(M)); 'x y z vx vy vz T fuel soot age life sz gr rot spin seed fl hit std'.split(' ').forEach(A); DF.kind = new Uint8Array(M); DF.ord = []; DF.dep = new Float32Array(M);
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  for (const [k, n] of [['iP', 4], ['iQ', 4], ['iR', 4], ['iV', 4]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(M * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); DF[k] = a; }
+  const U = DF.U = { uN: { value: dfNoiseTex() }, uAmb: { value: new THREE.Color(.8, .85, .9) }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, .96, .88) }, uFogC: { value: new THREE.Color(.77, .84, .86) }, uFogK: { value: new THREE.Vector3(0, 170, 440) } };
+  const m = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide,
+    /* iP: where, how big. iQ: turn, heat, age, seed. iR: density, soot, stretch, kind. iV: which way it is going, the floor under it */
+    vertexShader: `attribute vec4 iP,iQ,iR,iV;varying vec2 vU,vS;varying vec4 vQ,vR;varying float vWy,vFl,vSz,vZ;void main(){vQ=iQ;vR=iR;vU=position.xy;vSz=iP.w;vFl=iV.w;
+if(iR.w>2.5){vec3 w=iP.xyz+vec3(position.x,0.,position.y)*iP.w;vWy=w.y;vS=position.xy;vec4 mv=viewMatrix*vec4(w,1.);vZ=-mv.z;gl_Position=projectionMatrix*mv;return;}
+vec4 mv=viewMatrix*vec4(iP.xyz,1.);vec3 vv=(viewMatrix*vec4(iV.xyz,0.)).xyz;float sp=length(vv.xy);vec2 d=sp>1e-3?vv.xy/sp:vec2(0.,1.);float c=cos(iQ.x),s=sin(iQ.x);vec2 q=mat2(c,s,-s,c)*position.xy;float st=iR.z*min(1.,sp/max(length(iV.xyz),.001));
+q=mix(q,vec2(position.x,position.y),clamp(st*2.,0.,1.));vS=q;vec2 o=st>.01?(d*position.y*(1.+st)+vec2(d.y,-d.x)*position.x*(1.-.25*min(st,1.))):position.xy;mv.xy+=o*iP.w;vWy=(vec4(mv.xyz-viewMatrix[3].xyz,0.)*viewMatrix).y;vZ=-mv.z;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader: `uniform sampler2D uN;uniform vec3 uAmb,uSunV,uSunC,uFogC,uFogK;varying vec2 vU,vS;varying vec4 vQ,vR;varying float vWy,vFl,vSz,vZ;
+/* the colour of something that hot: dull red, orange, yellow, nearly white */
+vec3 bb(float t){vec3 c=mix(vec3(.10,.008,.0),vec3(.78,.09,.008),smoothstep(.05,.30,t));c=mix(c,vec3(1.,.36,.035),smoothstep(.26,.50,t));c=mix(c,vec3(1.,.70,.20),smoothstep(.46,.72,t));return mix(c,vec3(1.,.95,.74),smoothstep(.70,1.0,t));}
+void main(){float r=length(vU);if(r>1.)discard;if(vR.w>2.5){float a=pow(1.-r,2.2)*vR.x;gl_FragColor=vec4(vec3(1.,.42,.10)*a,0.);return;}
+float age=vQ.z,T=vQ.y,sd=vQ.w;vec2 p=vS*.21+vec2(sd*7.13,sd*3.77);vec3 a=texture2D(uN,p+vec2(0.,-age*.16)).xyz,b=texture2D(uN,p*2.3+vec2(sd,-age*.34)+(a.xy-.5)*.22).xyz;
+float fb=a.x*.62+b.x*.38,rd=b.y*.6+a.y*.4;vec2 wp=vU+(a.xz-.5)*vec2(1.9,1.6)+(b.xz-.5)*.7;float edge=(1.-smoothstep(.0,.92,length(wp)))*(1.-smoothstep(.62,1.,r));
+float hot=clamp(T,0.,1.3),er=mix(.12,.42,clamp(age*1.2,0.,1.));float nn=smoothstep(.30,.70,fb);float d=smoothstep(er-.14,er+.34,edge*(.42+1.0*nn));
+/* flame: hottest in the middle and along the ridges, cooler and redder at its torn edges */
+float t=hot*(.40+.80*d*smoothstep(.28,.74,rd*.55+nn*.45));vec3 fc=bb(t);float fa=d*smoothstep(.06,.24,hot);
+/* smoke: lit from above by the sky and the sun, from inside by what still glows */
+vec3 n=normalize(vec3(vU+(a.xz-.5)*.9,sqrt(max(0.,1.-r*r))+.25));float li=.5+.5*dot(n,uSunV);vec3 base=mix(vec3(.30,.285,.27),vec3(.060,.054,.050),vR.y);vec3 sc=base*(uAmb*(.55+.45*n.y)+uSunC*li*li*.75)+bb(clamp(hot*1.6,0.,.5))*smoothstep(.03,.22,hot)*.55*d;
+float sa=d*vR.y*(1.-smoothstep(.12,.46,hot))*.85;if(vR.w>1.5){sc=(uAmb*.62+uSunC*li*.42);sa=d*.34*(1.-age);}
+float soft=smoothstep(-.12*vSz,.42*vSz,vWy-vFl),k=vR.x*soft*smoothstep(1.2,5.,vZ);fa*=k;sa*=k;
+float fg=smoothstep(uFogK.y,uFogK.z,vZ);sc=mix(sc,uFogC,fg);fa*=1.-fg*.5;
+vec3 c=fc*fa;float al=fa*mix(.93,.70,smoothstep(.3,.8,t));gl_FragColor=vec4(c+sc*sa*(1.-al*.7),al+sa*(1.-al));}` });
+  DF.m = new THREE.Mesh(g, m); DF.m.frustumCulled = false; DF.m.renderOrder = 6; scene.add(DF.m); DF.g = g; g.instanceCount = 0;
+}
+/* kind 0: burning, 1: smoke, 2: steam */
+function dfAdd(x, y, z, vx, vy, vz, o) {
+  if (!DF.m) dfInit(); let i; if (DF.n < DF.max) i = DF.n++; else { i = R() * DF.max | 0; if (DF.T[i] > .3 && o.kind) return; } /* full: a random old one makes room */
+  DF.x[i] = x; DF.y[i] = y; DF.z[i] = z; DF.vx[i] = vx; DF.vy[i] = vy; DF.vz[i] = vz; DF.T[i] = o.T == null ? .9 : o.T; DF.fuel[i] = o.fuel || 0; DF.soot[i] = o.soot || 0; DF.age[i] = 0; DF.life[i] = o.life || 1; DF.sz[i] = o.sz || .5; DF.gr[i] = o.gr || 1; DF.rot[i] = R() * TAU; DF.spin[i] = rr(-1.6, 1.6); DF.seed[i] = R(); DF.kind[i] = o.kind || 0; DF.hit[i] = 0; DF.std[i] = o.std || 0; DF.fl[i] = -99;
+}
+/* the breath: from (p) along (d), carried by the mouth's own speed (v). pow 0 to 1 */
+function dfJet(p, d, v, pow, dt, size = 1) {
+  DF.jq = (DF.jq || 0) + dt * (MOBILE ? 150 : 520) * pow * (typeof SET !== 'undefined' ? clamp(SET.fx, .4, 1) : 1); const pul = 1 + .16 * Math.sin(DF.t * 23) + .1 * Math.sin(DF.t * 41 + 1); let n = DF.jq | 0; DF.jq -= n;
+  for (let k = 0; k < n; k++) { const a = R() * TAU, s = Math.sqrt(R()) * .085, ux = Math.abs(d.y) > .9 ? 1 : 0, bx = new_(d, ux), sp = rr(31, 43) * pul * (.55 + .45 * pow) * Math.sqrt(size), f = R() * dt, e = s * 1.0, dx = d.x + (bx[0] * Math.cos(a) + bx[3] * Math.sin(a)) * e, dy = d.y + (bx[1] * Math.cos(a) + bx[4] * Math.sin(a)) * e, dz = d.z + (bx[2] * Math.cos(a) + bx[5] * Math.sin(a)) * e;
+    dfAdd(p.x + dx * sp * f, p.y + dy * sp * f, p.z + dz * sp * f, dx * sp + v.x, dy * sp + v.y, dz * sp + v.z, { T: rr(.80, 1.02), fuel: rr(.55, 1.1), life: rr(.95, 1.75), sz: rr(.24, .50) * size, gr: rr(1.9, 3.8) * size }); }
+}
+function new_(d, ux) { const ax = ux, ay = 1 - ux; let x = ay * d.z, y = -ax * d.z, z = ax * d.y - ay * d.x; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; return [x, y, z, d.y * z - d.z * y, d.z * x - d.x * z, d.x * y - d.y * x]; }
+/* flames standing on something that burns: k is how fiercely */
+function dfFlame(x, y, z, k, w, vx = 0, vz = 0) { dfAdd(x + rr(-w, w), y + rr(-.1, .15), z + rr(-w, w), vx + rr(-.3, .3), rr(1.2, 2.6), vz + rr(-.3, .3), { T: rr(.66, .90), fuel: rr(.3, .6) * k, life: rr(.55, 1.05), sz: rr(.6, 1.05) * (.55 + .5 * k), gr: rr(.2, .6) * k, std: rr(.6, 1.25), soot: .1 }); }
+function dfSmoke(x, y, z, k, w) { dfAdd(x + rr(-w, w), y, z + rr(-w, w), rr(-.5, .5), rr(2.4, 4), rr(-.5, .5), { kind: 1, T: rr(.16, .3), soot: rr(.7, 1), life: rr(2.2, 4.4), sz: rr(.6, 1) * k, gr: rr(.8, 1.4) * k }); }
+function dfSteam(x, y, z, n, k = 1) { for (let i = 0; i < n; i++) dfAdd(x + rr(-1, 1) * k, y, z + rr(-1, 1) * k, rr(-1, 1), rr(1.2, 3.4), rr(-1, 1), { kind: 2, T: 0, life: rr(1, 2.2), sz: rr(.5, 1) * k, gr: rr(1.2, 2.4) * k }); }
+/* burning oil on the water */
+function dfPool(x, z, r, fuel) { for (const p of DF.pools) if (Math.hypot(p.x - x, p.z - z) < (p.r + r) * .55) { p.fuel = Math.min(9, p.fuel + fuel * .35); p.r = Math.min(4.2, Math.sqrt(p.r * p.r + r * r * .22)); return p; } if (DF.pools.length > (MOBILE ? 6 : 12)) DF.pools.shift(); const p = { x, z, r, fuel, t: 0, a: R() * 6 }; DF.pools.push(p); return p; }
+const dfFloor = (x, z) => DF.floor ? DF.floor(x, z) : 0;
+/* a solid: {x, y, z, r, on(heat, speed)}; anything the fire can break on */
+function dfStep(dt) {
+  if (!DF.m) return; DF.t += dt; const n0 = DF.n, G = DF.grid, { x, y, z, vx, vy, vz, T, fuel, soot, age, life, sz, gr, kind, fl } = DF; G.clear();
+  const key = (a, b, c) => (Math.floor(a / DF_C) + 512) * 1048576 + (Math.floor(b / DF_C) + 64) * 1024 + Math.floor(c / DF_C) + 512;
+  for (let i = 0; i < n0; i++) { const k = key(x[i], y[i], z[i]); let c = G.get(k); if (!c) G.set(k, c = [0, 0, 0, 0, 0]); const w = sz[i] * sz[i]; c[0] += vx[i] * w; c[1] += vy[i] * w; c[2] += vz[i] * w; c[3] += w; c[4] += T[i] * w; }
+  const W = DF.wind, t = DF.t, S = DF.solids; let j = 0; const cell = (a, b, c) => { const q = G.get(key(a, b, c)); return q ? q[3] : 0; };
+  for (let i = 0; i < n0; i++) { age[i] += dt; const u = age[i] / life[i]; if (u >= 1) continue;
+    let X = x[i], Yy = y[i], Z = z[i], a = vx[i], b = vy[i], c = vz[i], Tm = T[i]; const s = sz[i], k0 = kind[i];
+    /* burning, then cooling: by radiation while it is very hot, by mixing with the air all the time */
+    if (k0 === 0) { const bn = Math.min(fuel[i], dt * (1.1 + 1.5 * Tm)); fuel[i] -= bn; Tm += bn * .80; soot[i] = Math.min(1, soot[i] + bn * .42 + (Tm < .45 ? dt * 1.5 : 0)); Tm -= dt * (1.15 * Tm * Tm * Tm * Tm + .52 * Tm / (.45 + s * .35)); if (Tm < 0) Tm = 0; T[i] = Math.min(Tm, 1.15); }
+    /* the air: shared by everything in the same cell, dragged along by the jet, moving with the wind elsewhere */
+    const g = G.get(key(X, Yy, Z)), w = g[3], cv = 6.5, dg = Math.min(1, dt * (.55 + 1.5 / (.35 + s)) * (DF.std[i] && k0 === 0 ? .35 + u * .9 : 1)), mixk = w / (w + cv), ax = lerp(W[0], g[0] / w, mixk), ay = g[1] / w * mixk, az = lerp(W[2], g[2] / w, mixk); a += (ax - a) * dg; b += (ay - b) * dg; c += (az - c) * dg;
+    b += dt * (k0 === 2 ? 1.2 : 15.5 * Tm / (1 + s * .16) + (soot[i] > .3 ? 1.3 : 0) - (Tm > .7 && age[i] < .3 ? 4 : 0));
+    /* crowded cells push outwards, and shear rolls the parcels over: a curl of smooth noise that grows with speed and heat */
+    { const e = DF_C, px = cell(X + e, Yy, Z) - cell(X - e, Yy, Z), py = cell(X, Yy + e, Z) - cell(X, Yy - e, Z), pz = cell(X, Yy, Z + e) - cell(X, Yy, Z - e), q = dt * .16; a -= clamp(px, -40, 40) * q; b -= clamp(py, -40, 40) * q * .7; c -= clamp(pz, -40, 40) * q; }
+    { const f = .30, q = (2.2 + 9 * Tm + .22 * Math.abs(a - ax) + .22 * Math.abs(c - az)) * dt * (DF.std[i] ? 1.1 : 2.4), sx = X * f, sy = Yy * f - t * 1.1, szz = Z * f, sd = DF.seed[i] * 3; a += q * (Math.sin(sy * 2.1 + szz * 1.3 + sd) + .6 * Math.sin(szz * 3.7 - t * 2.3)); b += q * .7 * (Math.sin(szz * 1.9 + sx * 1.7 - t) + .6 * Math.sin(sx * 3.9 + sd)); c += q * (Math.sin(sx * 2.3 + sy * 1.5 + 2) + .6 * Math.sin(sy * 3.3 + t * 1.9)); }
+    X += a * dt; Yy += b * dt; Z += c * dt;
+    /* what it breaks on */
+    if (k0 === 0 && Tm > .12) for (const o of S) { const dx = X - o.x, dy = Yy - o.y, dz = Z - o.z, rr0 = o.r + s * .3; if (Math.abs(dx) > rr0 || Math.abs(dz) > rr0 || Math.abs(dy) > rr0) continue; const d = Math.hypot(dx, dy, dz) || .01; if (d < rr0) { const nx = dx / d, ny = dy / d, nz = dz / d, vn = a * nx + b * ny + c * nz; X = o.x + nx * rr0; Yy = o.y + ny * rr0; Z = o.z + nz * rr0; if (vn < 0) { const kk = 1.12; a = (a - vn * nx * kk) * .82; b = (b - vn * ny * kk) * .82 + 1; c = (c - vn * nz * kk) * .82; } if (o.on) o.on(Tm * dt * (.6 + s), i, a, b, c); } }
+    /* the water (or the ground): it spreads out over the surface instead of going in, loses heat to it and raises steam */
+    if (!(i & 1) || DF.fl[i] < -90) fl[i] = dfFloor(X, Z); const f0 = fl[i] + s * .16; if (Yy < f0) { const imp = -b; Yy = f0; if (imp > 0) { const h = Math.hypot(a, c) || 1, gain = Math.min(imp, 26) * .34; a += a / h * gain * R() + rr(-.5, .5) * gain; c += c / h * gain * R() + rr(-.5, .5) * gain; b = imp * .05; if (k0 === 0) { if (imp > 7 && !DF.hit[i]) { DF.hit[i] = 1; if (fuel[i] > .1 && R() < .035 && DF.onSea) DF.onSea(X, Z); if (R() < .06) dfSteam(X, f0, Z, 1, .8); } T[i] *= 1 - dt * 1.6; } } }
+    const q = j++; x[q] = X; y[q] = Yy; z[q] = Z; vx[q] = a; vy[q] = b; vz[q] = c; if (q !== i) { T[q] = T[i]; fuel[q] = fuel[i]; soot[q] = soot[i]; age[q] = age[i]; life[q] = life[i]; gr[q] = gr[i]; kind[q] = k0; fl[q] = fl[i]; DF.rot[q] = DF.rot[i]; DF.spin[q] = DF.spin[i]; DF.seed[q] = DF.seed[i]; DF.hit[q] = DF.hit[i]; DF.std[q] = DF.std[i]; }
+    sz[q] = s + dt * gr[i] * (k0 ? .8 : (.5 + .7 * Tm)) * (1 - u * .35); DF.rot[q] += DF.spin[q] * dt; 
+    /* what is left when the flame dies: a parcel of smoke that lives on */
+    if (k0 === 0 && T[q] < .17) { if (R() < (MOBILE ? .25 : .5) * soot[q] * 2) { kind[q] = 1; age[q] = 0; life[q] = rr(1.7, 3.8); soot[q] = Math.max(.7, soot[q]); gr[q] = rr(.8, 1.5); } else if (R() < dt * 9) age[q] = life[q]; } else if (k0 === 1) { T[q] *= 1 - dt * 1.8; soot[q] = Math.max(.12, soot[q] - dt * .16); } }
+  /* anything added while stepping sits after n0 */
+  for (let i = n0; i < DF.n; i++) { const q = j++; if (q !== i) for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'T', 'fuel', 'soot', 'age', 'life', 'sz', 'gr', 'kind', 'fl', 'rot', 'spin', 'seed', 'hit', 'std']) DF[k][q] = DF[k][i]; }
+  DF.n = j;
+  for (let i = DF.pools.length - 1; i >= 0; i--) { const p = DF.pools[i]; p.t += dt; p.fuel -= dt * (.5 + p.r * .12); p.x += W[0] * dt * .22; p.z += W[2] * dt * .22; p.r += dt * .10; if (p.fuel <= 0) { DF.pools.splice(i, 1); continue; } p.q = (p.q || 0) + dt * (MOBILE ? 6 : 15) * p.r * Math.min(1, p.fuel) * Math.min(1, p.t * 3); while (p.q > 1) { p.q--; const a = R() * TAU, d = Math.sqrt(R()) * p.r, X = p.x + Math.cos(a) * d, Z = p.z + Math.sin(a) * d; dfFlame(X, dfFloor(X, Z), Z, 1.05 * (1.15 - d / p.r * .7), .1); } }
+}
+function dfDraw(cam) {
+  if (!DF.m) return; const n = DF.n, D = DF.dep, O = DF.ord, e = cam.matrixWorldInverse.elements, P = DF.iP.array, Q = DF.iQ.array, S = DF.iR.array, V = DF.iV.array; O.length = n;
+  for (let i = 0; i < n; i++) { O[i] = i; D[i] = e[2] * DF.x[i] + e[6] * DF.y[i] + e[10] * DF.z[i]; } O.sort((a, b) => D[a] - D[b]);
+  let k = 0; const gl = DF.glow; for (const g of gl) { if (k >= DF.max - 1) break; P.set([g[0], g[1], g[2], g[3]], k * 4); Q.set([0, 1, 0, 0], k * 4); S.set([g[4], 0, 0, 3], k * 4); V.set([0, 1, 0, -99], k * 4); k++; }
+  for (let h = 0; h < n && k < DF.max; h++, k++) { const i = O[h], o = k * 4, u = DF.age[i] / DF.life[i], sp = Math.hypot(DF.vx[i], DF.vy[i], DF.vz[i]), kd = DF.kind[i]; P[o] = DF.x[i]; P[o + 1] = DF.y[i]; P[o + 2] = DF.z[i]; P[o + 3] = DF.sz[i]; Q[o] = DF.rot[i]; Q[o + 1] = DF.T[i]; Q[o + 2] = u; Q[o + 3] = DF.seed[i];
+    S[o] = (kd ? Math.min(1, DF.age[i] * 3.5) * (1 - u) * (kd === 1 ? 1.15 : 1) : Math.min(1, DF.age[i] * 30 + .25) * (1 - u * u * u)); S[o + 1] = DF.soot[i]; S[o + 2] = kd ? 0 : DF.std[i] ? DF.std[i] * (1 - u * .4) : clamp((sp - 6) / 22, 0, 1.3) * clamp(1.5 - DF.sz[i] * .3, 0, 1); S[o + 3] = kd; V[o] = DF.vx[i]; V[o + 1] = DF.std[i] && !kd ? Math.max(DF.vy[i], 3) : DF.vy[i]; V[o + 2] = DF.vz[i]; V[o + 3] = DF.fl[i]; }
+  DF.g.instanceCount = k; DF.m.visible = k > 0; for (const a of [DF.iP, DF.iQ, DF.iR, DF.iV]) { a.updateRange.count = k * 4; a.needsUpdate = true; }
+}
+function dfClear() { DF.n = 0; DF.pools.length = 0; DF.glow.length = 0; if (DF.g) DF.g.instanceCount = 0; }
+
+/* ================= The pet dragon: boats as real, solid things =================
+   Most of the time a boat follows its steering. The moment something throws it about (the dragon's claws, another boat landing on it, a big
+   wave) it becomes a rigid body: it has mass, spin and momentum, floats on ten points of its hull, slams into the water, rolls, floods,
+   bounces off other boats, and only goes back to its engines once it is the right way up and calm. */
+var DPH = { list: [], rings: [], acc: 0 };
+const DPH_G = 9.81, _pA = new THREE.Vector3(), _pB = new THREE.Vector3(), _pC = new THREE.Vector3(), _pD = new THREE.Vector3(), _pE = new THREE.Vector3(), _pF = new THREE.Vector3(), _pQ = new THREE.Quaternion(), _pM = new THREE.Matrix4(), _pU = new THREE.Euler(0, 0, 0, 'YXZ');
+/* rings of water spreading from a heavy splash: they are part of the sea's own height (waveH), so everything afloat rides them */
+function dphRing(x, z, a) { const L = DPH.rings; if (L.length >= 4) L.sort((p, q) => q.t / q.a - p.t / p.a).shift(); L.push({ x, z, a: Math.min(a, 2.4), t: 0 }); }
+function dphRingH(x, z) { let h = 0; for (const r of DPH.rings) { const d = Math.hypot(x - r.x, z - r.z), f = 3 + r.t * 9, q = (d - f) / (3.2 + r.t * 1.1); if (q > 3 || q < -3) continue; h += r.a * Math.exp(-r.t * .85) * Math.exp(-q * q) * Math.cos((d - f) * .62) * Math.min(1, r.t * 4); } return h; }
+/* turn a boat into a rigid body, with the speed it had */
+function dphWake(b) {
+  if (b.body) return b.body; const T = b.T, L = T.len * BOAT_S, W = T.beam * BOAT_S, hz = L * .5, hx = W * .5, hy = Math.max(.65, W * .26), m = L * W * hy * (T.boss || T.ship ? 1.6 : 1);
+  const B = b.body = { b, p: b.g.position.clone(), q: b.g.quaternion.clone(), v: new THREE.Vector3(b.vx || 0, 0, b.vz || 0), w: new THREE.Vector3(), hx, hy, hz, m, I: new THREE.Vector3(m * (hy * hy + hz * hz) / 3, m * (hx * hx + hz * hz) / 3, m * (hx * hx + hy * hy) / 3), t: 0, wet: 1, under: 0, up: 1, calm: 0, held: null, hitT: 0, flood: 0, splash: 0, n: Math.max(2, Math.min(5, Math.round(hz / hx))), was: b.state, cool: 0 };
+  B.pts = []; for (const z of [-.86, -.3, .3, .92]) for (const x of [-.8, .8]) B.pts.push(new THREE.Vector3(x * hx * (z > .9 ? .55 : 1), -hy * .30, z * hz)); B.pts.push(new THREE.Vector3(0, hy * .9, -.5 * hz), new THREE.Vector3(0, hy * .9, .45 * hz));
+  if (b.state === 'go' || b.state === 'retreat') b.state = 'toss'; b.bar.visible = false; DPH.list.push(B); return B;
+}
+/* back to its engines, blending out of whatever attitude it was left in */
+function dphFree(B) {
+  const b = B.b, i = DPH.list.indexOf(B); if (i >= 0) DPH.list.splice(i, 1); b.body = null; if (b.dead || b.state !== 'toss') return;
+  b.x = B.p.x; b.z = B.p.z; b.y = B.p.y; b.lane = clamp(b.x, -45, 52); b.z0 = null; _pU.setFromQuaternion(B.q); b.yaw = _pU.y; b.vx = B.v.x; b.vz = B.v.z; b.rh = null; b.state = B.was === 'retreat' || GAME.state !== 'wave' ? 'retreat' : 'go'; b.unb = 1; b.unq = B.q.clone(); b.uny = B.p.y;
+}
+function dphBlend(b, dt) { b.unb -= dt * 1.1; const k = smooth01(clamp(b.unb, 0, 1)); if (k <= 0) { b.unb = 0; return; } b.g.quaternion.slerp(b.unq, k); b.g.position.y = lerp(b.g.position.y, b.uny, k); }
+const dphVel = (B, r, o) => o.crossVectors(B.w, r).add(B.v);
+/* push at a point (r, from the middle): J is force times time */
+function dphPush(B, r, J) { B.v.addScaledVector(J, 1 / B.m); _pF.crossVectors(r, J); _pQ.copy(B.q).invert(); _pF.applyQuaternion(_pQ); _pF.set(_pF.x / B.I.x, _pF.y / B.I.y, _pF.z / B.I.z).applyQuaternion(B.q); B.w.add(_pF); }
+/* how hard it is to move that point along n */
+function dphInv(B, r, n) { _pF.crossVectors(r, n); _pQ.copy(B.q).invert(); _pF.applyQuaternion(_pQ); return 1 / B.m + _pF.x * _pF.x / B.I.x + _pF.y * _pF.y / B.I.y + _pF.z * _pF.z / B.I.z; }
+function dphStep(B, dt, sea) {
+  const b = B.b; B.t += dt; B.v.y -= DPH_G * 1.25 * dt; let sub = 0, slam = 0; const lift = B.m * DPH_G * 1.25 * 3.1 / 10 * (1 - B.flood), wh = sea(B.p.x, B.p.z), near = B.p.y - wh < B.hz + 4;
+  if (B.held) { /* hanging from the claws: a stiff, damped spring at the middle of the deck, so it swings under them */
+    const h = B.held, r = _pA.set(0, B.hy * .9, 0).applyQuaternion(B.q), a = _pB.copy(h.p).sub(B.p).sub(r), v = dphVel(B, r, _pC), k = Math.min(1, B.t * 2.5); _pD.copy(a).multiplyScalar(B.m * 170 * k).addScaledVector(v, -B.m * 20 * k).addScaledVector(h.v, B.m * 20 * k); _pD.y += B.m * DPH_G * 1.25 * k; const mx = B.m * 420, l = _pD.length(); if (l > mx) _pD.multiplyScalar(mx / l); dphPush(B, r, _pD.multiplyScalar(dt)); B.w.multiplyScalar(1 - dt * 1.5);
+    const fz = _pA.set(0, 0, 1).applyQuaternion(B.q), al = Math.sin(Math.atan2(fz.x, fz.z) - h.yaw); B.w.y -= al * dt * 5; const up = _pA.set(0, 1, 0).applyQuaternion(B.q); B.w.x -= up.z * dt * 9; B.w.z += up.x * dt * 9; } // it turns with the dragon
+  if (near) for (const p of B.pts) { const r = _pA.copy(p).applyQuaternion(B.q), wx = B.p.x + r.x, wz = B.p.z + r.z, d = sea(wx, wz) - (B.p.y + r.y); if (d <= -B.hy * .2) continue; const s = clamp((d + B.hy * .2) / (B.hy * 1.3), 0, 1), v = dphVel(B, r, _pC); sub += s; if (v.y < slam) slam = v.y;
+    /* it floats up, and the water resists: hard against slapping down, less against sliding along */
+    const f = _pB.set(-v.x * .55, -v.y * (v.y < 0 ? 2.3 : 1.5), -v.z * .55).multiplyScalar(B.m * s * .20); if (v.y < -4) f.y += B.m * s * .045 * v.y * v.y; f.y += lift * s; const mx = B.m * 22; f.y = Math.min(f.y, mx); dphPush(B, r, f.multiplyScalar(dt)); }
+  B.up = _pA.set(0, 1, 0).applyQuaternion(B.q).y; sub /= 10; B.w.multiplyScalar(1 - dt * (.12 + sub * 1.5)); B.v.multiplyScalar(1 - dt * .03);
+  if (sub > .05 && B.wet <= .05 && B.t > .15 && !B.held) dphSplash(B, -slam); B.wet = lerp(B.wet, sub, Math.min(1, dt * 9)); if (sub > .05) B.wet = Math.max(B.wet, .06);
+  /* upside down or stove in, it fills with water */
+  if (sub > .1) { if (B.up < .15 && b.state === 'toss') { B.under += dt; if (B.under > 1.5) { b.damage(1e9, 'dragon'); } } else B.under = Math.max(0, B.under - dt); if (b.state === 'sink') B.flood = Math.min(1, B.flood + dt * .34); }
+  /* spin */
+  const w = B.w.length(), mxw = 7; if (w > mxw) B.w.multiplyScalar(mxw / w); if (w > 1e-4) { _pQ.setFromAxisAngle(_pA.copy(B.w).multiplyScalar(1 / w), Math.min(w, mxw) * dt); B.q.premultiply(_pQ).normalize(); }
+  B.p.addScaledVector(B.v, dt);
+  /* the cliff, and the beach under it */
+  const cz = edgeZ(B.p.x) + 2 + B.hx; if (B.p.z < cz && B.p.y < CLIFF + B.hy) { const n = -B.v.z; B.p.z = cz; if (n > 0) { B.v.z = n * .35; B.w.x += n * .05; if (n > 6 && !B.held) dphHurt(B, n, null); } }
+  const gy = clamp((landZ(B.p.x) - B.p.z) * .12, -4, 1) + B.hy * .3; if (B.p.z < landZ(B.p.x) + 2 && B.p.y < gy) { B.p.y = gy; if (B.v.y < 0) { if (B.v.y < -7) dphHurt(B, -B.v.y, null); B.v.y *= -.25; } B.v.x *= 1 - dt * 3; B.v.z *= 1 - dt * 3; B.w.multiplyScalar(1 - dt * 3); }
+}
+function dphSplash(B, s) {
+  if (s < 2.5) return; const x = B.p.x, z = B.p.z, k = clamp(s / 14, .15, 1.6) * clamp(B.hz / 5, .7, 2.2); if (GAME.time - B.splash < .35) return; B.splash = GAME.time;
+  waterSplash(x, z, .7 + k * 1.5); if (s > 6) { dphRing(x, z, .55 + k * 1.05); AU.boom(.25 + k * .3); AU.splash(); puff(x, .6, z, 26 * k, { sp0: 3, sp1: 11 * k + 3, up0: 4, up1: 9 + 8 * k, l0: .8, l1: 1.7, s0: .7, s1: 2.6, r: .96, g: .98, b: 1, a: .85, grav: 11, drag: .5, j: B.hz * .5 }); if (typeof s6Stamp === 'function') for (let i = 0; i < 14; i++) s6Stamp(x + rr(-1, 1) * B.hz, z + rr(-1, 1) * B.hz, rr(3, 6), .8); CAM.shake = Math.max(CAM.shake || 0, .15 * k); }
+  if (s > 7) { dphHurt(B, s * .8, null); /* what is close by is thrown about by it */ for (const o of boats) if (o !== B.b && !o.body && !o.dead && (o.state === 'go' || o.state === 'retreat') && !o.T.ship && !o.T.boss && !dphHeldBy(o)) { const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz) || 1, R0 = 9 + k * 7; if (d < R0) { const f = (1 - d / R0) * (2 + k * 5), A = dphWake(o); A.v.x += dx / d * f * .7; A.v.y += f * .8; A.v.z += dz / d * f * .7; A.w.x += dz / d * f * .22; A.w.z -= dx / d * f * .22; } } }
+}
+const dphHeldBy = o => !!(o.krak || o.mael || o.frzT > 0); // something else has hold of it: leave it be
+/* damage from a blow of so many metres a second. o: what it hit */
+function dphHurt(B, s, o) {
+  const b = B.b; if (GAME.time - B.hitT < .2 || b.state === 'sink') return; B.hitT = GAME.time; const big = b.T.boss || b.T.ship, k = Math.max(0, s - 4) / (big ? 160 : 13); if (k <= 0) return; b.damage(b.maxhp * k, 'dragon');
+}
+/* two hulls, each a row of spheres along the keel: find the deepest touch, push them apart and trade momentum there */
+function dphHit(A, C) {
+  const reach = A.hz + C.hz + 1; if (Math.abs(A.p.x - C.p.x) > reach || Math.abs(A.p.y - C.p.y) > reach || Math.abs(A.p.z - C.p.z) > reach) return 0; let best = 0; const n = _pD, r1 = _pB, r2 = _pC, ca = [], ra = A.hx * .86, rc = C.hx * .86;
+  const row = (B, r) => { const o = []; for (let i = 0; i < B.n; i++) o.push(new THREE.Vector3(0, B.hy * .15, (B.n > 1 ? i / (B.n - 1) * 2 - 1 : 0) * (B.hz - r)).applyQuaternion(B.q)); return o; }; const P = row(A, ra), Q = row(C, rc); let bi = null, bj = null;
+  for (const a of P) for (const c of Q) { const dx = A.p.x + a.x - C.p.x - c.x, dy = (A.p.y + a.y - C.p.y - c.y) * 1.25, dz = A.p.z + a.z - C.p.z - c.z, d = Math.hypot(dx, dy, dz), pen = ra + rc - d; if (pen > best) { best = pen; bi = a; bj = c; n.set(dx, dy, dz).multiplyScalar(1 / (d || 1)); } }
+  if (!best) return 0; r1.copy(bi).addScaledVector(n, -ra); r2.copy(bj).addScaledVector(n, rc); const im = 1 / A.m + (C.fix ? 0 : 1 / C.m), ps = best * .7 / im; A.p.addScaledVector(n, ps / A.m); if (!C.fix) C.p.addScaledVector(n, -ps / C.m);
+  const va = dphVel(A, r1, _pE).clone(), rv = va.sub(dphVel(C, r2, _pE)), vn = rv.dot(n); if (vn >= 0) return .01; const K = dphInv(A, r1, n) + (C.fix ? 0 : dphInv(C, r2, n)), e = vn < -2 ? .38 : 0, j = -(1 + e) * vn / K, J = n.clone().multiplyScalar(j), t = rv.addScaledVector(n, -vn), tl = t.length(); if (tl > .01) J.addScaledVector(t, -Math.min(.35 * j, tl / K) / tl);
+  dphPush(A, r1, J); if (!C.fix) dphPush(C, r2, J.negate()); return -vn;
+}
+function dphCrash(A, C, s) { /* noise, splinters, and both are hurt: the lighter one worse */
+  if (s < 3.5) return; const x = (A.p.x + C.p.x) / 2, y = (A.p.y + C.p.y) / 2 + .6, z = (A.p.z + C.p.z) / 2, k = clamp(s / 14, .2, 1.5); const hot = (A.b.dfB > 0 || C.b.dfB > 0);
+  if (GAME.time - A.hitT >= .2 || GAME.time - C.hitT >= .2) { AU.boom(.3 + k * .4); AU.noise(.18, 'bandpass', 700, .25 * k); puff(x, y, z, 16 * k, { sp0: 3, sp1: 10, up0: 2, up1: 9, l0: .6, l1: 1.4, s0: .28, s1: .2, r: .16, g: .15, b: .14, a: 1, grav: 14, drag: .3, j: 1 }); puff(x, y, z, 10 * k, { add: true, sp0: 4, sp1: 12, up0: 1, up1: 7, l0: .2, l1: .5, s0: .35, s1: .08, r: 1, g: .7, b: .3, a: 1, grav: 9, drag: .6 }); CAM.shake = Math.max(CAM.shake || 0, .3 * k); if (hot) { A.b.dfH = 1; C.b.dfH = 1; } }
+  const tot = A.m + C.m; dphHurt(A, 4 + (s - 3) * clamp(2 * C.m / tot, .5, 1.6), C.b); dphHurt(C, 4 + (s - 3) * clamp(2 * A.m / tot, .5, 1.6), A.b); 
+}
+/* a boat still under way, seen as a body for one collision */
+function dphGhost(b) { const T = b.T, L = T.len * BOAT_S, W = T.beam * BOAT_S, hx = W * .5, hz = L * .5, hy = Math.max(.65, W * .26) * (T.ship ? 1.6 : 1), m = L * W * hy * (T.ship || T.boss ? 1.6 : 1); return { b, p: b.g.position.clone(), q: b.g.quaternion.clone(), v: new THREE.Vector3(b.vx || 0, 0, b.vz || 0), w: new THREE.Vector3(), hx, hy, hz, m, I: new THREE.Vector3(m * (hy * hy + hz * hz) / 3, m * (hx * hx + hz * hz) / 3, m * (hx * hx + hy * hy) / 3), n: Math.max(2, Math.min(6, Math.round(hz / hx))), fix: !!(T.ship || T.boss), hitT: b.hitT0 || -9 }; }
+/* all the bodies, all at once, in short steps */
+function dphTick(dt) {
+  for (let i = DPH.rings.length - 1; i >= 0; i--) { const r = DPH.rings[i]; r.t += dt; if (r.t > 5) DPH.rings.splice(i, 1); }
+  const L = DPH.list; if (!L.length || dt <= 0) return; for (let i = L.length - 1; i >= 0; i--) if (L[i].b.dead) { L[i].b.body = null; L.splice(i, 1); }
+  const t = GAME.time, sea = (x, z) => waveH(x, z, t), n = Math.max(1, Math.min(4, Math.ceil(dt / .0125))), h = dt / n;
+  for (let s = 0; s < n; s++) { for (const B of L.slice()) dphStep(B, h, sea);
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const A = L[i], C = L[j]; if (A.held && C.held) continue; const v = dphHit(A, C); if (v > 3.5) dphCrash(A, C, v); } }
+  /* against boats still under way: a knock hard enough wakes them too; ships just shrug it off */
+  for (const B of L.slice()) { if (B.b.state === 'sink' && B.flood > .5) continue; for (const o of boats) { if (o.body || o.dead || (o.state !== 'go' && o.state !== 'retreat')) continue; const dx = o.x - B.p.x, dz = o.z - B.p.z, rg = B.hz + o.T.len * BOAT_S * .5 + 1; if (dx * dx + dz * dz > rg * rg || B.p.y - (o.y || 0) > B.hz + 3) continue;
+      const G = dphGhost(o), v = dphHit(B, G); if (!v) continue; if (G.fix || dphHeldBy(o)) { if (v > 3.5) { dphCrash(B, G, v); o.hitT0 = G.hitT; } continue; } if (o.dead || o.state === 'sink') continue; const A = dphWake(o); A.v.copy(G.v); A.w.copy(G.w); A.p.copy(G.p); if (v > 3.5) dphCrash(B, A, v); } }
+}
+/* called from Boat.update while the boat has a body: puts the model where the body is. true: nothing else to do for it this frame */
+function dphPose(b, dt) {
+  const B = b.body; b.x = B.p.x; b.y = B.p.y; b.z = B.p.z; b.vx = B.v.x; b.vz = B.v.z; b.g.position.copy(B.p); b.g.quaternion.copy(B.q); if (b.flash > 0) b.flash -= dt; b.bar.visible = false;
+  if (b.state === 'sink') { if (R() < dt * 25) FX.add(b.x + rr(-2, 2), .3, b.z + rr(-2, 2), 0, rr(.5, 2), 0, rr(.6, 1.2), .3, .8, .9, .95, 1, .8, 0, 0); if (b.t > 7 || B.p.y < -4.5) { b.remove(); return true; } return true; }
+  for (const p of b.props) p.rotation.z += dt * (B.wet > .1 ? 25 : 55); /* the engine races when it leaves the water */
+  if (B.wet > .1 && R() < dt * 16) FX.add(b.x + rr(-1, 1) * B.hx, b.y + .1, b.z + rr(-1, 1) * B.hz, rr(-1, 1), rr(1, 2.5), rr(-1, 1), rr(.5, 1), .5, 1.5, .96, .98, 1, .6, .8, 6);
+  if (B.wet < .05 && B.t < 6 && R() < dt * 40) FX.add(b.x + rr(-1, 1) * B.hx, b.y - B.hy * .5, b.z + rr(-1, 1) * B.hz, B.v.x * .3, 0, B.v.z * .3, rr(.4, .9), .22, .12, .9, .96, 1, .8, .1, 12); /* streaming water */
+  const dry = B.p.z < landZ(B.p.x) + 3 && B.p.y < 3; if (dry && !B.held && B.up < .3 && B.v.length() < 1 && B.t > 1.5) { b.damage(1e9, 'dragon'); return true; } /* left upside down on the shingle: wrecked */
+  if (!B.held && (B.wet > .15 || dry) && B.up > .86 && B.v.length() < 5.5 && B.w.length() < .75 && B.t > .7) B.calm += dt; else B.calm = 0; if (B.calm > .55 || (B.t > 14 && B.up > .5 && !B.held)) dphFree(B); return true;
+}
+function dphClear() { for (const B of DPH.list) B.b.body = null; DPH.list.length = 0; DPH.rings.length = 0; }
+
+/* ================= The pet dragon =================
+   An egg drifts in from the sea one wave, by chance. Claim it, feed it once a round, and after eight rounds it hatches. The baby lives on
+   the gulls you shoot; twelve of them make it an adolescent and twenty-four more a full-grown dragon, which sits on the edge of the cliff. Click it and it
+   goes out to fight: it burns boats, lifts them off the water and drops them on each other. Now and then it goes out by itself.
+   The dragon belongs to the player, not to the run: its colour is made up when the egg is found, and it is still there after a lost game. */
+const DRAGON_LIVE = false; // still being tried out: only in dev mode for now
+const DRG_FEEDS = 8, DRG_FOOD = { baby: 12, teen: 24 }, DRG_COST = 20, DRG_CD = 20;
+const DRG_X = -56, DRG_FX = .867, DRG_FZ = .498; // its spot: the open cliff edge west of the food stalls, where no fort, gun or crowd ever stands, and the way it faces, out over the sea
+const dragOn = () => (DRAGON_LIVE || devSave()) && lsGet('refort.dragon') !== '0' && !(typeof netGuest === 'function' && netGuest());
+var DRG = { D: null, st: '', gen: null, genSt: '', mode: 'perch', p: new THREE.Vector3(), v: new THREE.Vector3(), yaw: 0, yr: 0, sp: 0, S: null, T: null, t: 0, sc: 1, cd: 6, auto: 24, egg: null, nest: null, float: null, wave: -1, look: { t: 0, y: 0, p: 0 }, blink: 2, idle: 6, act: '', actT: 0, den: false, da: .5, hatch: null, eat: null, claw: new THREE.Vector3(), clawV: new THREE.Vector3(), flapS: 0, evo: 0 };
+function dragSave() { return save.dragon || (save.dragon = { st: 'none', fed: 0, food: 0, name: '', seed: 0, miss: 0, round: 0, fedR: -1, sunk: 0 }); }
+const dragHome = () => { const st = dragSave().st, b = st === 'adult' ? 3.4 : st === 'teen' ? 3 : 4.2; return { x: DRG_X - DRG_FX * b, y: CLIFF + (st === 'baby' ? .38 : 0), z: edgeZ(DRG_X) - DRG_FZ * b, yaw: st === 'adult' ? 1.0 : .9 }; };
+function dragScale(o) { const f = clamp(o.food / (DRG_FOOD[o.st] || 1), 0, 1); return o.st === 'baby' ? lerp(.8, 1.15, f) : o.st === 'teen' ? lerp(1.15, 1.5, f) : 1.75; }
+const dragQ = () => typeof POTATO !== 'undefined' && POTATO ? 2.3 : MOBILE ? 1.6 : 1;
+const dragName = () => { const o = dragSave(); return o.name || (o.st === 'egg' ? 'The egg' : 'Your dragon'); };
+
+/* ---------- which model is on the cliff ---------- */
+function dragFree(g) { if (!g) return; scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.skeleton && o.skeleton.boneTexture) o.skeleton.boneTexture.dispose(); if (o.material) for (const m of [].concat(o.material)) m.dispose(); }); }
+function dragModels(dt) {
+  const o = dragSave(), want = o.st;
+  if (DRG.seed !== o.seed && DRG.seed != null) { dragFree(DRG.D); DRG.D = null; DRG.st = ''; dragFree(DRG.egg); DRG.egg = null; DRG.gen = null; if (DRG.float) { dragFree(DRG.float.g); DRG.float = null; } } DRG.seed = o.seed;
+  if (want === 'egg' && !DRG.egg) { DRG.egg = drgEgg(drgGenome(o.seed)); DRG.egg.scale.setScalar(1.6); scene.add(DRG.egg); const h = dragHome(); DRG.egg.position.set(h.x, h.y + .2, h.z); }
+  if (DRG.egg && want !== 'egg' && !DRG.hatch) { dragFree(DRG.egg); DRG.egg = null; }
+  const nw = want === 'egg' || want === 'baby'; if (nw && !DRG.nest) { DRG.nest = drgNest(o.seed % 97 + 3); scene.add(DRG.nest); } if (DRG.nest) { if (!nw) { dragFree(DRG.nest); DRG.nest = null; } else { const h = dragHome(); DRG.nest.position.set(h.x, CLIFF - .02, h.z); DRG.nest.scale.setScalar(1.7); } }
+  /* the next model is made a little at a time, so nothing stutters; the baby is started before the shell breaks */
+  const need = want === 'egg' ? (o.fed >= DRG_FEEDS - 2 ? 'baby' : '') : want === 'none' ? '' : want;
+  if (!need && DRG.D) { dragFree(DRG.D); DRG.D = null; DRG.st = ''; }
+  if (need && DRG.st !== need && DRG.genSt !== need) { DRG.genSt = need; DRG.gen = drgMake(need, drgGenome(o.seed), dragQ()); }
+  if (DRG.D) DRG.D.visible = want !== 'egg'; // still in the shell until it breaks
+  if (DRG.gen) { const e = performance.now() + (GAME.state === 'wave' ? 6 : 14); let r; do r = DRG.gen.next(); while (!r.done && performance.now() < e);
+    if (r.done) { const old = DRG.D, N = r.value; DRG.gen = null; DRG.genSt = ''; DRG.st = need; DRG.D = N; drgRig(N); if (old) { dragFree(old); dragBurst(DRG.p.x, DRG.p.y + 2, DRG.p.z, 1.6); } scene.add(N); N.visible = want !== 'egg'; const h = dragHome(); DRG.sc = dragScale(o); N.userData.rig.S = Object.assign(drgPose0(), DRG_SIT); DRG.S = N.userData.rig.S; if (DRG.mode !== 'fly') dragPerch(); } }
+}
+function dragPerch() { const h = dragHome(); DRG.mode = 'perch'; DRG.T = null; DRG.p.set(h.x, h.y, h.z); DRG.v.set(0, 0, 0); DRG.yaw = h.yaw; DRG.sp = 0; DRG.yr = 0; if (DRG.S) DRG.S.roll = 0; }
+function dragBurst(x, y, z, k) { puff(x, y, z, 46 * k, { add: true, sp0: 2, sp1: 8 * k, up0: 0, up1: 7 * k, l0: .6, l1: 1.4, s0: .5, s1: .1, r: 1, g: .8, b: .35, a: 1, drag: 1.5, grav: 1.5 }); }
+
+/* ---------- finding the egg ---------- */
+function dragWave() { /* once, as each wave starts */
+  const o = dragSave(); o.round = (o.round | 0) + 1; DRG.auto = rr(9, 18); DRG.cd = Math.min(DRG.cd, 3); DRG.floatT = 0; if (o.st === 'none') { if (RUN.wave >= 2 || o.miss) { if (R() < .20 + .14 * (o.miss | 0)) DRG.floatT = rr(8, 30); else o.miss = (o.miss | 0) + 1; } else o.miss = 1; } persist(); dragHud(true);
+}
+function dragFloat() {
+  if (DRG.float) return; const o = dragSave(); o.seed = 1 + (R() * 2147483000 | 0); const g = new THREE.Group(), N = drgNest(o.seed % 97 + 3), E = drgEgg(drgGenome(o.seed)); N.position.y = -.12; E.position.y = .1; E.scale.setScalar(1.15); g.add(N, E); /* a raft of driftwood under the nest */
+  const w = matC(0x6b5a44, { roughness: .95 }); for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(G.cyl, w); l.scale.set(rr(.22, .34), rr(2.6, 3.8), rr(.22, .34)); l.rotation.set(0, rr(-.12, .12), Math.PI / 2, 'YXZ'); l.position.set(rr(-.3, .3), -.22, -1 + i * .5); l.castShadow = true; g.add(l); }
+  g.scale.setScalar(1.6); scene.add(g); const x = rr(-22, 34); DRG.float = { g, E, x, z: 74, y: 0, t: 0, x0: x }; DRG.seed = o.seed;
+  bannerText('Something is drifting in', 'Click the glowing egg before the tide takes it'); AU.tone(392, 588, .7, .12, 'sine'); AU.tone(588, 880, .9, .1, 'sine', .25);
+}
+function dragFloatTick(dt, t) {
+  const F = DRG.float; if (!F) return; F.t += dt; if (F.fly != null) { F.fly += dt / 1.8; const h = dragHome(), k = smooth01(F.fly), a = F.from; F.g.position.set(lerp(a.x, h.x, k), lerp(a.y, h.y, k) + Math.sin(k * Math.PI) * 9, lerp(a.z, h.z, k)); F.g.rotation.y += dt * 3; F.E.userData.U.uT.value = t; if (R() < dt * 60) FXA.add(F.g.position.x + rr(-1, 1), F.g.position.y + rr(0, 2), F.g.position.z + rr(-1, 1), 0, rr(-1, 0), 0, .8, .5, .1, 1, .75, .3, 1, 1, 0);
+    if (F.fly >= 1) { dragFree(F.g); DRG.float = null; const o = dragSave(); o.st = 'egg'; o.fed = 0; o.food = 0; o.fedR = -1; o.name = ''; persist(); dragBurst(h.x, h.y + 1, h.z, 1); dragHud(true); bannerText('A dragon egg!', 'Feed it once a round. After eight it will hatch'); } return; }
+  const goal = landZ(F.x) + 2; F.z = Math.max(goal, F.z - dt * 2.1); F.x = F.x0 + Math.sin(F.t * .35) * 1.6; const y = waveH(F.x, F.z, t), e = 1.2; F.y = y + .32; F.g.position.set(F.x, F.y, F.z); F.g.rotation.set((waveH(F.x, F.z + e, t) - y) / e * -.7, F.t * .12, (waveH(F.x + e, F.z, t) - y) / e * .7);
+  const U = F.E.userData.U; U.uT.value = t; U.uGlow.value = .9 + .3 * Math.sin(t * 2.4); if (R() < dt * 12) FXA.add(F.x + rr(-1.4, 1.4), F.y + rr(.5, 2.4), F.z + rr(-1.4, 1.4), 0, rr(.6, 1.6), 0, rr(.8, 1.5), .45, .08, 1, .8, .4, .9, .5, 0);
+  if (GAME.state !== 'wave' && GAME.state !== 'cleared') { dragFree(F.g); DRG.float = null; const o = dragSave(); if (o.st === 'none') { o.miss = (o.miss | 0) + 1; persist(); } }
+}
+
+/* ---------- feeding, hatching, growing ---------- */
+const dragCanFeed = () => { const o = dragSave(); return o.st === 'egg' && o.fed < DRG_FEEDS && o.fedR !== o.round && !!RUN && RUN.coins >= DRG_COST; };
+function dragFeed() {
+  const o = dragSave(); AU.init(); if (!dragCanFeed()) { AU.ui(); return; } RUN.coins -= DRG_COST; o.fedR = o.round; o.fed++; persist(); const h = dragHome(); DRG.fedT = 1.6; dragBurst(h.x, h.y + 1.2, h.z, .7); floatText(h.x, h.y + 3.2, h.z, `Fed ${o.fed} / ${DRG_FEEDS}`, '#ffc46b'); AU.tone(330, 495, .3, .12, 'triangle'); AU.tone(495, 660, .4, .1, 'triangle', .12);
+  if (o.fed >= DRG_FEEDS) DRG.hatchW = true; dragHud(true); dragPanel();
+}
+function dragHatchTick(dt, t) {
+  const o = dragSave(), E = DRG.egg; if (E) { const U = E.userData.U; U.uT.value = t; const f = o.fed / DRG_FEEDS; DRG.fedT = Math.max(0, (DRG.fedT || 0) - dt); if (!DRG.hatch) { U.uGlow.value = .25 + f * .5 + DRG.fedT * .9; U.uCrack.value = clamp((o.fed - 3) / 5, 0, 1) * .8; const w = (f > .5 ? Math.max(0, Math.sin(t * .9) - .8) * 5 : 0) * f + DRG.fedT * .4; E.rotation.set(Math.sin(t * 17) * .035 * w, 0, Math.sin(t * 21 + 1) * .04 * w); } }
+  if (o.st === 'egg' && o.fed >= DRG_FEEDS && !DRG.hatch && E && DRG.D && DRG.st === 'baby') { if (GAME.state === 'report' || GAME.state === 'shop' || GAME.state === 'wave') { DRG.hatch = { t: 0, b: 0 }; if (GAME.state !== 'wave') dragDen(true, true); else bannerText('The egg is hatching!', ''); } }
+  const H = DRG.hatch; if (!H) return; H.t += dt; const U = E.userData.U, h = dragHome();
+  if (H.t < 3.2) { const k = H.t / 3.2; U.uCrack.value = .8 + k * .2; U.uGlow.value = .7 + k * k * 2.6; const w = .4 + k * 2.4; E.rotation.set(Math.sin(t * 23) * .04 * w, 0, Math.sin(t * 29 + 1) * .05 * w); if ((H.k = (H.k || 0) - dt) <= 0) { H.k = .55 - k * .35; AU.noise(.07, 'highpass', 2400, .2); AU.tone(180 + R() * 80, 90, .08, .12, 'square'); puff(h.x, h.y + 1.2, h.z, 5, { add: true, sp0: 1, sp1: 3, up0: 1, up1: 3, l0: .3, l1: .7, s0: .2, s1: .05, r: 1, g: .6, b: .2, a: 1, grav: 3 }); } }
+  else { if (!H.b) { H.b = 1; U.uBreak.value = 0; U.uCrack.value = 1; U.uFl.value = -.05; dragBurst(h.x, h.y + 1, h.z, 1.5); AU.noise(.3, 'highpass', 1500, .35); AU.boom(.35); if (!DF.m) dfInit(); for (let i = 0; i < 26; i++) dfAdd(h.x, h.y + .8, h.z, rr(-4, 4), rr(1, 6), rr(-4, 4), { T: .9, fuel: .4, life: rr(.5, 1), sz: .3, gr: 1.6 });
+      o.st = 'baby'; o.food = 0; persist(); DRG.D.visible = true; DRG.sc = dragScale(o) * .5; dragPerch(); DRG.S.lid = 1; DRG.S.neck = 1; dragCry(1); } U.uBreak.value = H.t - 3.2; U.uGlow.value = Math.max(0, 2.4 - (H.t - 3.2) * 2); E.rotation.set(0, 0, 0);
+    if (H.t > 9) { DRG.hatch = null; bannerText('Your dragon has hatched', 'Shoot seagulls to feed it'); if (GAME.state !== 'wave') { dragPanel(true); const n = $('#drgN'); if (n) n.focus(); } dragHud(true); } }
+}
+/* a gull has been shot: the young ones live on them */
+function dragGull(g) {
+  if (!dragOn()) return; const o = dragSave(); if (o.st === 'adult') { DRG.cd = Math.max(0, DRG.cd - 4); return; } if (o.st !== 'baby' && o.st !== 'teen') return;
+  o.food++; const p = g.position, need = DRG_FOOD[o.st]; floatText(p.x, p.y + 3, p.z, `${dragName()} ${Math.min(o.food, need)} / ${need}`, '#ffc46b'); persist(); dragHud(true); if (DRG.D && DRG.mode === 'perch' && !DRG.hatch && !DRG.eat) { DRG.eat = g; DRG.eatT = 0; dragGo({ k: 'snack', g }); }
+}
+function dragGrow() { const o = dragSave(); if (DRG.mode !== 'perch' || DRG.eat || DRG.gen || (o.st !== 'baby' && o.st !== 'teen') || o.food < DRG_FOOD[o.st]) return; o.st = o.st === 'baby' ? 'teen' : 'adult'; o.food = 0; persist(); bannerText(`${dragName()} is ${o.st === 'teen' ? 'growing up' : 'full grown'}`, o.st === 'teen' ? 'It can breathe a little fire now. Keep the gulls coming' : 'Click the dragon to send it out'); AU.tone(196, 392, .9, .16, 'sawtooth'); dragHud(true); }
+
+function dragSunk(b) { if (b.lastSrc === 'dragon' && dragOn()) { const o = dragSave(); o.sunk = (o.sunk | 0) + 1; } }
+
+/* ---------- sounds ---------- */
+function dragCry(k) { const o = dragSave().st; if (o === 'baby') { AU.tone(900, 1500, .12, .1 * k, 'triangle'); AU.tone(1500, 800, .22, .1 * k, 'triangle', .12); } else { const f = o === 'teen' ? 1.7 : 1; AU.tone(150 * f, 62 * f, 1.1, .22 * k, 'sawtooth'); AU.tone(97 * f, 48 * f, 1.3, .22 * k, 'square', .04); AU.noise(1.2, 'bandpass', 420 * f, .5 * k, 1.2); AU.noise(.9, 'lowpass', 260 * f, .5 * k, 1, .1); } }
+
+/* ---------- flying ---------- */
+function dragGo(T) { if (!DRG.D || DRG.mode === 'fly') { if (DRG.T && T.k !== 'snack') Object.assign(DRG.T, { T: Math.max(DRG.T.T || 0, T.T || 0) }); return; } DRG.mode = 'fly'; DRG.T = T; T.t = 0; T.ph = 'off'; T.pt = 0; DRG.act = ''; if (T.k !== 'snack') dragCry(1); }
+const DRG_K = { baby: { sp: 17, turn: 3.2, fl: 15, up: 11, h: 8 }, teen: { sp: 21, turn: 2.0, fl: 9.5, up: 10, h: 10 }, adult: { sp: 24, turn: 1.35, fl: 6.2, up: 9, h: 12 } };
+const dragAng = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
+/* steer the body's middle towards a point; want: speed. Turning banks it, climbing makes it work, diving lets it glide */
+function dragSteer(tx, ty, tz, want, dt, o = {}) {
+  { const p = DRG.p, ez = edgeZ(p.x); if (p.y < CLIFF + 3 && p.z < ez + 16 && tz < ez + 4) { tz = ez + 30; tx = p.x + Math.sin(DRG.yaw) * 14; ty = CLIFF + 14; want *= .8; } } // low down with the cliff in the way: out over the sea and up first
+  const K = DRG_K[DRG.st], S = DRG.S, P = DRG.p, dx = tx - P.x, dy = ty - P.y, dz = tz - P.z, h = Math.hypot(dx, dz), dy2 = dragAng(Math.atan2(dx, dz) - DRG.yaw), tr = K.turn * (o.turn || 1) * (1 + Math.max(0, 14 - DRG.sp) * .05);
+  DRG.yr += (clamp(dy2 * 2.4, -tr, tr) - DRG.yr) * Math.min(1, dt * 3.4); DRG.yaw = dragAng(DRG.yaw + DRG.yr * dt); DRG.sp += clamp(want - DRG.sp, -14 * dt, 11 * dt);
+  const eta = Math.max(.35, h / Math.max(6, DRG.sp)), vy = clamp(dy / eta, -K.up * 1.7, K.up); DRG.v.y += (vy - DRG.v.y) * Math.min(1, dt * 3); DRG.v.x = Math.sin(DRG.yaw) * DRG.sp; DRG.v.z = Math.cos(DRG.yaw) * DRG.sp; P.addScaledVector(DRG.v, dt);
+  const floor = Math.max(waveH(P.x, P.z, GAME.time), P.z < edgeZ(P.x) + 2 ? CLIFF : -9) + (o.low || 2.6) * DRG.sc * .55; if (P.y < CLIFF + 1 && P.z < edgeZ(P.x) + 3.5) P.z = edgeZ(P.x) + 3.5; else if (P.y < floor) { P.y = floor; DRG.v.y = Math.max(DRG.v.y, 0); }
+  /* the wings: hard work going up or slow or loaded, held still in a dive or on the level now and then */
+  const climb = clamp(DRG.v.y / K.up, -1.6, 1), load = o.load || 0, eff = clamp(.42 + climb * .75 + Math.max(0, 15 - DRG.sp) * .05 + load * .5, 0, 1.25), gl = eff < .5 && Math.sin(GAME.time * .8 + 1) > -.15 && !load ? 0 : 1, amp = climb < -.45 ? 0 : eff * gl; DRG.amp = lerp(DRG.amp || 0, amp, Math.min(1, dt * 3));
+  const ph0 = S.ph; S.ph += dt * K.fl * (.72 + .5 * eff) * (DRG.amp > .04 ? 1 : .0); if (Math.floor(ph0 / TAU + .1) !== Math.floor(S.ph / TAU + .1) && DRG.amp > .25) AU.noise(DRG.st === 'adult' ? .34 : .16, 'lowpass', DRG.st === 'adult' ? 240 : 600, (DRG.st === 'adult' ? .26 : .08) * DRG.amp);
+  drgEase(S, { fold: 0, amp: DRG.amp, dih: DRG.amp < .15 ? .20 : .12, tw: clamp(-climb * .10, -.1, .16), lift: 0, pitch: clamp(-climb * .42 - load * .18, -.62, .66), roll: clamp(-DRG.yr * .62, -1.05, 1.05), neck: 1.25, curl: .15, tailP: .02 + climb * .02, tailC: 0, tailY: clamp(-DRG.yr * .05, -.08, .08), tuck: o.grab ? .35 : 1, grab: o.grab || 0, grip: o.grip || 0, bil: DRG.amp < .15 ? .22 : .08, sweep: climb < -.4 ? .55 : 0 }, dt, 4.5); return { h, a: dy2, d: Math.hypot(h, dy) };
+}
+/* turn the head to look at a point (from the body's own heading) */
+function dragLook(x, y, z, dt, r = 5) { const S = DRG.S, u = DRG.D.userData, m = u.mouth.getWorldPosition(_da), dx = x - m.x, dy = y - m.y, dz = z - m.z; const a = clamp(dragAng(Math.atan2(dx, dz) - DRG.yaw), -1.5, 1.5), e = clamp(-Math.atan2(dy, Math.hypot(dx, dz)), -.9, 1.15); drgEase(S, { headY: a * .72, neckY: a * .5, headP: e }, dt, r); const G = u.rig; G.eyeY = clamp(a - S.headY, -1, 1); G.eyeP = clamp(e - S.headP, -1, 1); }
+const _da = new THREE.Vector3(), _db = new THREE.Vector3(), _dc = new THREE.Vector3(), _dd = new THREE.Vector3();
+const dragCan = b => !b.dead && !b.body && (b.state === 'go') && b.z > 26 && b.z < 150 && Math.abs(b.x) < 110 && !dphHeldBy(b);
+const dragBig = b => !!(b.T.boss || b.T.ship);
+function dragPick(f) { let best = null, bs = -1e9; for (const b of boats) { if (!dragCan(b) || !f(b)) continue; const d = Math.hypot(b.x - DRG.p.x, b.z - DRG.p.z); let near = 0; for (const o of boats) if (o !== b && !o.dead && Math.hypot(o.x - b.x, o.z - b.z) < 13) near++; const s = near * 7 - Math.abs(d - 45) * .35 - b.z * .10 - (b.dfB > 0 ? 25 : 0) + (dragBig(b) ? 9 : 0) + R() * 12; if (s > bs) { bs = s; best = b; } } return best; }
+/* the breath: jaw open, a glow in the throat first, then the jet, aimed ahead of the target */
+function dragBreathe(on, tx, ty, tz, dt, pow = 1) {
+  const S = DRG.S, D = DRG.D; drgEase(S, { jaw: on ? .62 : .04, heat: on ? 1 : 0 }, dt, on ? 9 : 5); if (!on || S.jaw < .36) return; const m = D.userData.mouth.getWorldPosition(_da), d = _db.set(tx - m.x, ty - m.y, tz - m.z).normalize(), f = _dc.set(0, 0, 1).transformDirection(D.userData.mouth.matrixWorld); if (f.dot(d) < .25) return; d.lerp(f, .22).normalize();
+  dfJet(m, d, _dd.copy(DRG.v).multiplyScalar(.7), pow, dt, DRG.st === 'adult' ? 1.35 : .62); DRG.fireOn = .3; if ((DRG.fs = (DRG.fs || 0) - dt) <= 0) { DRG.fs = .13; AU.noise(.34, 'lowpass', 520 + R() * 260, .34 * pow, .8); AU.noise(.26, 'bandpass', 1300, .10 * pow, .6); }
+}
+function dragNext(T) { /* what to do now: burn or grab */
+  T.pt = 0; T.b = null; if (T.T <= 0) { T.ph = 'home'; return; } const adult = DRG.st === 'adult'; let grab = adult && (T.n | 0) % 2 === (T.first | 0); T.n = (T.n | 0) + 1; if (DRG.force) { grab = DRG.force === 'grab'; }
+  T.b = dragPick(b => !grab || !dragBig(b)); if (!T.b && grab) { grab = false; T.b = dragPick(() => true); } T.ph = T.b ? (grab ? 'dive' : 'burn') : 'home'; if (!T.b && T.t < 6 && GAME.state === 'wave') T.ph = 'loop'; T.go = false; T.br = 0; T.away = null; T.tries = 0; T.sn = 0;
+}
+function dragFly(dt, t) {
+  const T = DRG.T, S = DRG.S, P = DRG.p, H = dragHome(), K = DRG_K[DRG.st], root = DRG.D.userData.bind.root.y * DRG.sc, adult = DRG.st === 'adult'; T.t += dt; T.pt += dt; if (T.T != null) T.T -= dt; let fire = false;
+  if (T.ph === 'off') { /* crouch, then spring off the edge with the wings coming down */
+    if (T.pt < .42) { drgEase(S, { lift: -.75, pitch: .10, neck: .3, fold: .55, dih: .75, curl: .5, tuck: 0 }, dt, 9); return; }
+    if (!T.up) { T.up = 1; DRG.sp = K.sp * .42; DRG.v.y = K.up * .9; P.y += root; S.ph = 1.2; DRG.amp = 1.2; puff(P.x, CLIFF + .3, P.z, 16, { sp0: 2, sp1: 7, up0: .4, up1: 2, l0: .6, l1: 1.2, s0: .6, s1: 2, r: .8, g: .78, b: .68, a: .5, drag: 2 }); AU.noise(.5, 'lowpass', 260, .4); }
+    dragSteer(P.x + Math.sin(H.yaw) * 30, H.y + root + K.h, P.z + Math.cos(H.yaw) * 30, K.sp, dt); if (T.pt > (adult ? 1.9 : 1.0)) { if (T.k === 'snack') T.ph = 'snack', T.pt = 0; else dragNext(T); } return; }
+  if (T.ph === 'snack') { const g = T.g, u = g.userData, m = DRG.D.userData.mouth.getWorldPosition(_da); if (!T.got) { const q = g.position; if (q.y < 1.5) { q.y = 1.5; u.vy = 0; } u.dt = Math.min(u.dt, 6); dragSteer(q.x + (P.x - m.x) * .6, q.y, q.z, K.sp * 1.25, dt, { turn: 1.5 }); dragLook(q.x, q.y, q.z, dt, 9); drgEase(S, { jaw: m.distanceTo(q) < 7 ? .6 : .05 }, dt, 9); if (m.distanceTo(q) < 1.8 + DRG.sc || T.pt > 7) { if (T.pt <= 7) { T.got = 1; AU.noise(.08, 'highpass', 1800, .2); puff(q.x, q.y, q.z, 10, { sp0: 1, sp1: 3, up0: -1, up1: 1, l0: .8, l1: 1.6, s0: .3, s1: .2, r: 1, g: 1, b: 1, a: 1, grav: 1.5, drag: 1.5 }); } T.ph = 'home'; T.pt = 0; } return; } }
+  if (T.got && T.g) { const g = T.g, m = DRG.D.userData.mouth.getWorldPosition(_da); g.position.copy(m); g.userData.vy = 0; g.userData.vx = 0; g.userData.dt = Math.min(g.userData.dt, 5); g.rotation.set(1.4, DRG.yaw, .3); drgEase(S, { jaw: .22 }, dt, 9); }
+  if (T.ph === 'loop') { const a = t * .5; dragSteer(Math.cos(a) * 35, 22, 70 + Math.sin(a) * 25, K.sp, dt); if (T.pt > 2.5) dragNext(T); }
+  else if (T.ph === 'burn') { /* a run at the target from a way off, low, with the head held on it */
+    const b = T.b; if (!b || b.dead || b.state === 'sink' || b.body && b.body.held) { if (T.br > .2 && T.br < 1.1 && T.lx != null) { fire = true; T.br += dt; dragSteer(T.lx, T.ly + 9, T.lz, K.sp, dt); dragLook(T.lx, T.ly, T.lz, dt); dragBreathe(true, T.lx, T.ly, T.lz, dt); DRG.fired = true; return; } dragNext(T); return; }
+    const dx = b.x - P.x, dz = b.z - P.z, d = Math.hypot(dx, dz), an = Math.abs(dragAng(Math.atan2(dx, dz) - DRG.yaw)), R0 = adult ? 30 : 17, alt = (adult ? 10.5 : 6.5) + (dragBig(b) ? 3.5 : 0);
+    if (!T.go && d < R0 * 1.15 && an > .7) { if (!T.away) T.away = { x: P.x + Math.sin(DRG.yaw) * 40, z: clamp(P.z + Math.cos(DRG.yaw) * 40, 30, 150) }; dragSteer(T.away.x, 20, T.away.z, K.sp * 1.1, dt); if (T.pt > 2.2) { T.pt = 0; T.away = null; if (++T.tries > 3) dragNext(T); } }
+    else { T.go = d < R0 * 2; const s = dragSteer(b.x + (b.vx || 0) * .4, alt, b.z + (b.vz || 0) * .4, T.br ? K.sp * .72 : K.sp, dt, { turn: 1.25 }); dragLook(b.x, 1, b.z, dt); if (d < R0 && an < 1.1 && T.br < 2.1) { fire = true; T.br += dt; const f = d / 40; T.lx = b.x + (b.vx || 0) * f; T.ly = .8; T.lz = b.z + (b.vz || 0) * f; dragBreathe(true, T.lx, T.ly, T.lz, dt, adult ? 1 : .6); } else if (T.br > 0 || T.pt > 9) { if (T.br > .5 || T.pt > 9) { dragNext(T); if (T.ph !== 'home') { T.away = { x: P.x + Math.sin(DRG.yaw) * 45, z: clamp(P.z + Math.cos(DRG.yaw) * 45, 40, 140) }; } } } } }
+  else if (T.ph === 'dive') { /* down on it from behind the bow, claws first */
+    const b = T.b; if (!b || b.dead || b.body || b.state !== 'go') { dragNext(T); return; } const dx = b.x - P.x, dz = b.z - P.z, d = Math.hypot(dx, dz), an = Math.abs(dragAng(Math.atan2(dx, dz) - DRG.yaw)), g = clamp((26 - d) / 14, 0, 1), cy = P.y - DRG.claw.y; if (T.pt > 9 || (T.tries > 3)) { dragNext(T); return; }
+    if (d < 15 && an > 1.1 && !T.sn) { if (!T.away) T.away = { x: P.x + Math.sin(DRG.yaw) * 36, z: clamp(P.z + Math.cos(DRG.yaw) * 36, 30, 150) }; T.apt = (T.apt || 0) + dt; dragSteer(T.away.x, 17, T.away.z, K.sp, dt); if (T.apt > 1.9) { T.apt = 0; T.away = null; T.tries++; } }
+    else if (!T.sn && !(d < 17 && an < 1.15 && DRG.claw.y - (b.y || 0) < 11)) { T.away = null; const f = clamp(d / Math.max(8, DRG.sp), 0, 1.2), by = (b.y || 0) + b.T.beam * BOAT_S * .30 + cy, hi = smooth01((d - 15) / 22) * 11; dragSteer(b.x + (b.vx || 0) * f, by + hi + 1.5, b.z + (b.vz || 0) * f, d < 24 ? 17 : K.sp, dt, { turn: 1.7, grab: g, low: 1 }); dragLook(b.x, b.y || 0, b.z, dt, 7); drgEase(S, { jaw: .3 * g }, dt, 6); }
+    else { /* the last moment: it swings its claws on to the deck, matching the boat's own speed */
+      T.sn = (T.sn || 0) + dt; const left = Math.max(.10, .78 - T.sn), gx = b.x, gy = (b.y || 0) + b.T.beam * BOAT_S * .28, gz = b.z, V = DRG.v; _dc.set((b.vx || 0) + (gx - DRG.claw.x) / left, (gy - DRG.claw.y) / left, (b.vz || 0) + (gz - DRG.claw.z) / left); if (_dc.length() > 30) _dc.setLength(30); V.lerp(_dc, Math.min(1, dt * 9)); P.addScaledVector(V, dt); const hs = Math.hypot(V.x, V.z), ty = Math.atan2(V.x, V.z); if (hs > 4) DRG.yaw = dragAng(DRG.yaw + clamp(dragAng(ty - DRG.yaw), -2.2, 2.2) * Math.min(1, dt * 3)); DRG.sp = Math.max(7, Math.min(24, hs)); DRG.yr *= 1 - dt * 3; S.ph += dt * K.fl * 1.1; DRG.amp = lerp(DRG.amp || 0, .9, Math.min(1, dt * 5));
+      drgEase(S, { fold: 0, amp: DRG.amp, pitch: -.34, roll: 0, dih: .3, tuck: .3, grab: 1, grip: 0, neck: 1.0, sweep: 0, jaw: .3 }, dt, 7); dragLook(b.x, b.y || 0, b.z, dt, 7); const cd = Math.hypot(DRG.claw.x - gx, DRG.claw.y - gy, DRG.claw.z - gz);
+      if (cd < 1.5 + b.T.len * .08 || T.sn > 1.6) { T.sn = 0; if (cd > 5) { T.tries++; return; } const B = dphWake(b); B.held = { p: DRG.claw, v: DRG.clawV, yaw: DRG.yaw }; B.t = 0; b.dHold = 1; T.held = b; T.ph = 'carry'; T.pt = 0; T.v = null; waterSplash(b.x, b.z, 2.2); dphRing(b.x, b.z, .7); AU.boom(.4); dragCry(.8); CAM.shake = Math.max(CAM.shake || 0, .2); if (typeof s6Stamp === 'function') for (let i = 0; i < 10; i++) s6Stamp(b.x + rr(-3, 3), b.z + rr(-3, 3), rr(3, 5), .8); } } }
+  else if (T.ph === 'carry') { /* up with it, find somebody to drop it on, and let go at the right moment */
+    const b = T.held, B = b && b.body; if (!B || b.dead || b.state === 'sink') { if (B) B.held = null; T.held = null; dragNext(T); return; } B.held.yaw = DRG.yaw; const load = clamp(B.m / 90, .35, 1);
+    if (!T.v || T.v.dead || (T.v.state !== 'go' && T.v.state !== 'toss') || T.v.z < 26) { let bs = 1e9; T.v = null; for (const o of boats) if (o !== b && !o.dead && (o.state === 'go') && o.z > 34 && o.z < 150) { const d = Math.hypot(o.x - P.x, o.z - P.z), s = Math.abs(d - 30) - (dragBig(o) ? 22 : 0) + Math.abs(dragAng(Math.atan2(o.x - P.x, o.z - P.z) - DRG.yaw)) * 9; if (s < bs) { bs = s; T.v = o; } } if (!T.v) { T.vx = P.x + Math.sin(DRG.yaw) * 30; T.vz = Math.max(60, P.z + Math.cos(DRG.yaw) * 30); } }
+    const o = T.v, ex = o ? o.x : T.vx, ez = o ? o.z : T.vz, evx = o ? o.vx || 0 : 0, evz = o ? o.vz || 0 : 0, fall = Math.max(.4, B.p.y - 1.5), tf = (B.v.y + Math.sqrt(Math.max(0, B.v.y * B.v.y + 2 * 12.26 * fall))) / 12.26, px = B.p.x + B.v.x * tf, pz = B.p.z + B.v.z * tf, mx = ex + evx * tf - px, mz = ez + evz * tf - pz, miss = Math.hypot(mx, mz);
+    const lead = tf + .2; dragSteer(ex + evx * lead - DRG.v.x * tf * .55, 23, Math.max(24, ez + evz * lead - DRG.v.z * tf * .55), K.sp * .72, dt, { load, grab: 1, grip: 1, turn: 1.3 }); dragLook(ex, 2, ez, dt, 3);
+    if ((T.pt > 1.6 && miss < 4.5 && B.p.y > 11) || (T.pt > 7 && P.z > 24)) { B.held = null; B.t = .2; b.dHold = 0; if (miss < 9) { B.v.x += clamp(mx / tf, -5, 5); B.v.z += clamp(mz / tf, -5, 5); } B.w.x += rr(-1.1, 1.1); B.w.z += rr(-1.3, 1.3); T.held = null; dragCry(.7); T.ph = 'watch'; T.pt = 0; } }
+  else if (T.ph === 'watch') { dragSteer(P.x + Math.sin(DRG.yaw + .4) * 30, 19, clamp(P.z + Math.cos(DRG.yaw + .4) * 30, 40, 130), K.sp, dt, { grab: Math.max(0, .8 - T.pt * 1.5) }); if (T.pt > 1.1) dragNext(T); }
+  else if (T.ph === 'home') { /* back round behind the edge, then down on to the perch, facing the sea */
+    const fr = (P.x - H.x) * DRG_FX + (P.z - H.z) * DRG_FZ, bk = adult ? 25 : 11, far = fr > -bk * .45; if (!T.in) { const s = dragSteer(H.x - DRG_FX * bk, H.y + root + (far ? 11 : 7), H.z - DRG_FZ * bk, K.sp * (s0 => s0 > 45 ? 1.1 : .8)(Math.hypot(P.x - H.x, P.z - H.z)), dt, { turn: 1.5 }); if ((!far && (s.h < (adult ? 12 : 6))) || T.pt > 16) { T.in = 1; T.pt = 0; } }
+    else { const s = dragSteer(H.x, H.y + root + 2.2 * DRG.sc, H.z - .5, Math.max(6, Math.min(K.sp * .7, Math.hypot(H.x - P.x, H.z - P.z) * 1.1)), dt, { turn: 2.6 }); if (s.h < 5.5 + DRG.sc || T.pt > 7) { T.ph = 'land'; T.pt = 0; T.y0 = DRG.yaw; T.p0 = P.clone(); T.r0 = S.roll; } } drgEase(S, { headY: 0, neckY: 0, headP: .1 }, dt, 3); }
+  else if (T.ph === 'land') { const k = smooth01(T.pt / 1.25), q = T.p0; P.set(lerp(q.x, H.x, k), lerp(q.y, H.y + root, k * k), lerp(q.z, H.z, k)); DRG.yaw = T.y0 + dragAng(H.yaw - T.y0) * k; DRG.v.set(0, 0, 0); S.ph += dt * K.fl * 1.5; const up = Math.sin(Math.min(1, T.pt / 1.25) * Math.PI); drgEase(S, { fold: k > .82 ? .6 : 0, amp: 1.1 * (1 - k * .7), pitch: -.62 * up - .1, roll: 0, tuck: 1 - k, grab: 0, lift: 0, neck: .4, curl: .5, dih: .35, headP: .2, headY: 0, neckY: 0, sweep: 0, bil: .2 }, dt, 6); if (T.pt >= 1.25) { const got = T.got && T.g; DRG.land = 1; dragPerch(); if (T.k !== 'snack') { DRG.cd = DRG_CD; DRG.auto = rr(20, 36); } puff(P.x, CLIFF + .3, P.z, 14, { sp0: 2, sp1: 6, up0: .3, up1: 1.5, l0: .6, l1: 1.2, s0: .6, s1: 2, r: .8, g: .78, b: .68, a: .5, drag: 2 }); AU.noise(.3, 'lowpass', 200, .4); if (DRG.st === 'adult') CAM.shake = Math.max(CAM.shake || 0, .15); DRG.chew = got ? 2.6 : 0; if (!got) DRG.eat = null; } }
+  if (!fire) dragBreathe(false, 0, 0, 0, dt); else DRG.fired = true;
+}
+
+/* ---------- sitting on the edge ---------- */
+function dragIdle(dt, t) {
+  const S = DRG.S, o = dragSave(), u = DRG.D.userData, Rg = u.rig, L = DRG.look, wave = GAME.state === 'wave', night = typeof isNight === 'function' && isNight(); DRG.land = Math.max(0, (DRG.land || 0) - dt * 1.6);
+  if (DRG.chew > 0) { DRG.chew -= dt; const g = DRG.eat; if (g) { const m = u.mouth.getWorldPosition(_da); if (DRG.chew > 1.5) { g.position.copy(m); g.userData.vy = 0; g.userData.vx = 0; g.userData.dt = Math.min(g.userData.dt, 5); g.rotation.set(1.4, DRG.yaw, .3); } else { puff(m.x, m.y, m.z, 14, { sp0: .5, sp1: 2.5, up0: 0, up1: 2, l0: .8, l1: 1.8, s0: .28, s1: .2, r: 1, g: 1, b: 1, a: 1, grav: 1.2, drag: 1.5 }); g.position.set(g.position.x, -60, g.position.z); g.userData.splashed = true; g.userData.vy = 0; g.userData.dt = 6; DRG.eat = null; AU.noise(.1, 'highpass', 1200, .16); } } drgEase(S, { jaw: .16 + .16 * Math.sin(t * 13), headP: .1 }, dt, 14); if (DRG.chew <= 0) dragCry(.7); }
+  /* where it looks: the nearest boat in a wave, or whatever takes its fancy */
+  if ((L.t -= dt) <= 0) { L.t = rr(1.2, 4.2); L.b = null; if (wave) { let bd = 130; for (const b of boats) if (!b.dead && b.state === 'go') { const d = Math.hypot(b.x - DRG.p.x, b.z - DRG.p.z); if (d < bd && R() < .6) { bd = d; L.b = b; } } } L.y = rr(-1.1, 1.1); L.p = rr(-.25, .35); if (R() < .35) { L.y = 0; L.p = .1; } }
+  const sleep = !wave && night && !DRG.den && !DRG.pet && t - (DRG.woke || -99) > 12; if (sleep) drgEase(S, { headY: .5, neckY: .3, headP: .5, lid: 1, neck: 1.0, curl: .2, lift: -.8, pitch: 0 }, dt, 1.2); else if (DRG.pet > 0) { DRG.pet -= dt; drgEase(S, { lid: .8, headP: -.15 + .1 * Math.sin(t * 5), headY: DRG.petY || 0, neckY: (DRG.petY || 0) * .6, headR: .3 * Math.sin(t * 2.2) }, dt, 5); }
+  else if (DRG.chew <= 0 || !DRG.chew) { if (L.b && !L.b.dead) dragLook(L.b.x, 1, L.b.z, dt, 3); else drgEase(S, { headY: L.y * .8, neckY: L.y * .5, headP: L.p }, dt, 2.6); drgEase(S, { headR: 0 }, dt, 3); }
+  if ((DRG.blink -= dt) < 0) { DRG.blink = rr(2, 6); DRG.bk = .22; } DRG.bk = Math.max(0, (DRG.bk || 0) - dt); if (!sleep && !(DRG.pet > 0)) S.lid += ((DRG.bk > .06 ? 1 : .06) - S.lid) * Math.min(1, dt * 26);
+  /* now and then: a stretch of the wings, a yawn, a snort of smoke */
+  if ((DRG.idle -= dt) < 0 && !sleep && !DRG.hatch) { DRG.idle = rr(7, 16); DRG.act = pick(['wing', 'wing', 'yawn', 'snort']); DRG.actT = 0; } let fold = 1, dih = 0, amp = 0, jaw = .02;
+  if (DRG.act) { DRG.actT += dt; const a = DRG.actT, k = Math.sin(Math.min(1, a / 2.8) * Math.PI); if (DRG.act === 'wing') { fold = 1 - k * .92; dih = .45 * k; if (a > 1 && a < 2.1) { amp = .28; S.ph += dt * 7; } } else if (DRG.act === 'yawn') { jaw = .75 * k; if (a > .5 && !DRG.yw) { DRG.yw = 1; dragCry(.3); } } else if (a < 1.2 && R() < dt * 26 && DRG.st !== 'baby') { const m = u.mouth.getWorldPosition(_da); dfSmoke(m.x, m.y + .1, m.z, .30, .05); } if (a > 2.8) { DRG.act = ''; DRG.yw = 0; } }
+  const w = Object.assign({}, DRG_SIT, { fold, dih, amp }); if (sleep) { delete w.neck; delete w.curl; delete w.lift; delete w.pitch; } if (DRG.chew > 0) delete w.jaw; else w.jaw = jaw; if (DRG.land > 0) w.lift = DRG_SIT.lift - .5 * DRG.land; drgEase(S, w, dt, 4); drgEase(S, { heat: wave && DRG.st === 'adult' && DRG.cd <= 0 ? .28 + .12 * Math.sin(t * 2) : 0 }, dt, 2);
+}
+
+/* ---------- boats on fire ---------- */
+function dragFire(dt, t) {
+  DRG.fireOn = Math.max(0, (DRG.fireOn || 0) - dt); if (!DF.m && !DRG.fireOn) return; const S = DF.solids; S.length = 0; const act = DF.n > 0; DF.glow.length = 0; let burning = 0;
+  for (const b of boats) { if (b.dead) continue; const T = b.T, L = T.len * BOAT_S, W = T.beam * BOAT_S, big = dragBig(b), B = b.body, q = b.g.quaternion, p = b.g.position;
+    if (act && S.length < 60 && Math.hypot(p.x - DRG.p.x, p.z - DRG.p.z) < 60) { const n = big ? 4 : 2, r = W * .55; for (let i = 0; i < n; i++) { const c = _da.set(0, big ? W * .25 : .2, (n > 1 ? i / (n - 1) * 2 - 1 : 0) * (L * .5 - r)).applyQuaternion(q).add(p); S.push({ x: c.x, y: c.y, z: c.z, r, on: h => { b.dfH = (b.dfH || 0) + h; } }); } }
+    if (b.dfH > 0) { const need = big ? 1.5 : T.hp > 150 ? .7 : .30; if (b.dfH > need && !(b.dfB > 0) && b.state !== 'land') { b.dfB = big ? 9 : 8; b.dfT = 0; AU.noise(.5, 'lowpass', 600, .3); if (typeof condHit === 'function') b.lit = 1; } b.dfH = Math.max(0, b.dfH - dt * .22); }
+    if (b.dfB > 0) { b.dfB -= dt; b.dfT += dt; burning++; const k = Math.min(1, b.dfT * 1.2) * Math.min(1, b.dfB), under = p.y < -W * .35 - .6 || (B && B.up < .1 && B.wet > .2);
+      if (under) { b.dfB = 0; dfSteam(p.x, .3, p.z, 12, 1.6); AU.noise(.9, 'highpass', 2200, .16); if (R() < .8) dfPool(p.x, p.z, W * .5, 5); continue; }
+      const full = DF.n / DF.max, rate = (big ? 60 : 34) * k * Math.min(1, 20 / (DRG.nb || 1)) * (full > .85 ? .4 : 1) * (MOBILE ? .5 : 1); b.dq = (b.dq || 0) + dt * rate; while (b.dq > 1) { b.dq--; const c = _da.set(rr(-.36, .36) * W, W * .16, rr(-.44, .42) * L).applyQuaternion(q).add(p); dfFlame(c.x, c.y, c.z, (big ? 1.9 : 1.5) * (.6 + .4 * k), .25, (b.vx || 0) * .92, (b.vz || 0) * .92); }
+      b.ds = (b.ds || 0) + dt * (big ? 10 : 6) * Math.min(1, 20 / (DRG.nb || 1)) * k * (full > .75 ? .3 : 1) * (MOBILE ? .5 : 1); while (b.ds > 1) { b.ds--; dfSmoke(p.x, p.y + 1.8, p.z, big ? 1.9 : 1.25, W * .3); } if (R() < dt * 14 * k) FXA.add(p.x + rr(-1, 1), p.y + 1.5, p.z + rr(-1, 1), rr(-1, 2.4), rr(3, 7), rr(-1, 2), rr(.8, 1.8), .16, .05, 1, .55, .15, 1, .5, -1);
+      DF.glow.push([p.x, waveH(p.x, p.z, t) + .35, p.z, L * 1.25, (.40 + .22 * (1 - DF.amb)) * k * (.85 + .15 * Math.sin(t * 17 + b.ph))]);
+      if (!b.dHold) b.damage(b.maxhp * (big ? .020 : .21) * dt, 'dragon'); if ((b.dw = (b.dw || 0) - dt) <= 0) { b.dw = .3; for (const o of boats) if (o !== b && !o.dead && o.state !== 'sink') { const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz), rg = L * .5 + o.T.len * BOAT_S * .5 + 1.5; if (d < rg) o.dfH = (o.dfH || 0) + .16 * (1.3 - d / rg) * (1 + (dx * DF.wind[0] + dz * DF.wind[2]) / (d || 1) * .4); } } } }
+  DRG.nb = burning; for (const p of DF.pools) DF.glow.push([p.x, waveH(p.x, p.z, t) + .3, p.z, p.r * 2.6, .34 * Math.min(1, p.fuel) * (.85 + .15 * Math.sin(t * 15 + p.a))]); for (const p of DF.pools) for (const b of boats) if (!b.dead && b.state === 'go' && Math.hypot(b.x - p.x, b.z - p.z) < p.r + b.r * .5) b.dfH = (b.dfH || 0) + dt * .5;
+  if (DF.n || DF.pools.length || burning) { if (burning && (DRG.crk = (DRG.crk || 0) - dt) <= 0) { DRG.crk = rr(.08, .3); AU.noise(.05, 'highpass', 1600 + R() * 1500, .05); } dfStep(Math.min(dt, .034)); }
+  if (DF.m) { const U = DF.U, sk = sun.intensity / 2.4; DF.amb = clamp(sk, 0, 1); U.uAmb.value.setRGB(.62, .68, .76).multiplyScalar(clamp(.16 + sk * .75, .12, 1)); U.uSunC.value.copy(sun.color).multiplyScalar(clamp(sk, .05, 1)); U.uSunV.value.copy(sun.position).sub(sun.target.position).normalize().transformDirection(camera.matrixWorldInverse); U.uFogC.value.copy(scene.fog.color).convertLinearToSRGB(); U.uFogK.value.set(1, scene.fog.near, scene.fog.far); dfDraw(camera); }
+}
+
+/* ---------- every frame ---------- */
+function dragOff() { dragClean(); for (const k of ['D', 'egg', 'nest']) { dragFree(DRG[k]); DRG[k] = null; } if (DRG.float) { dragFree(DRG.float.g); DRG.float = null; } DRG.st = ''; DRG.gen = null; DRG.genSt = ''; DRG.hatch = null; if (DRG.den) dragDen(false); const c = $('#drgC'); if (c) c.style.display = 'none'; const p = $('#drgP'); if (p) p.classList.remove('on'); dfClear(); DRG.was = false; }
+function dragClean() { if (DRG.T && DRG.T.held && DRG.T.held.body) DRG.T.held.body.held = null; dphClear(); if (DRG.D) dragPerch(); DRG.eat = null; DRG.chew = 0; }
+function dragTick(dt, t) {
+  if (!dragOn()) { if (DRG.was) dragOff(); return; } DRG.was = true; const o = dragSave(), play = GAME.state === 'wave' || GAME.state === 'cleared' || GAME.state === 'over';
+  if (DF.floor == null) DF.floor = (x, z) => z < edgeZ(x) + 1.5 ? (z > edgeZ(x) - 40 ? CLIFF : 0) : Math.max(waveH(x, z, GAME.time), (landZ(x) - z) * .10); if (!DF.onSea) DF.onSea = (x, z) => { if (z > landZ(x) + 1) dfPool(x, z, rr(.8, 1.4), rr(2, 4)); };
+  if (GAME.state === 'wave' && RUN && (DRG.wave !== RUN.wave || DRG.run !== RUN)) { DRG.wave = RUN.wave; DRG.run = RUN; dragWave(); } if (GAME.state !== 'wave' && GAME.state !== 'cleared' && GAME.state !== 'paused') DRG.wave = -1;
+  dragModels(dt); if (dt <= 0) return; if (o.st === 'none' && DRG.floatT > 0 && GAME.state === 'wave' && !JF.on && (DRG.floatT -= dt) <= 0) dragFloat(); dragFloatTick(dt, t); dragHatchTick(dt, t);
+  const D = DRG.D; DRG.fired = false;
+  if (D && D.visible && DRG.S) {
+    const want = dragScale(o); if (!DRG.gen) DRG.sc += (want - DRG.sc) * Math.min(1, dt * .9); D.scale.setScalar(DRG.sc); DRG.cd = Math.max(0, DRG.cd - (play ? dt : 0)); DRG.S.breath += dt * (DRG.st === 'baby' ? 3.4 : DRG.st === 'teen' ? 2.2 : 1.35);
+    /* off by itself */
+    if (GAME.state === 'wave' && DRG.mode === 'perch' && !DRG.hatch && (DRG.st === 'adult' || DRG.st === 'teen') && DRG.cd <= 0 && (DRG.auto -= dt) <= 0) { if (dragPick(() => true)) dragGo({ k: 'raid', T: DRG.st === 'adult' ? rr(9, 15) : 5, first: R() * 2 | 0 }); else DRG.auto = 3; }
+    if (DRG.mode === 'fly') { dragFly(dt, t); if (DRG.T && !play && !DRG.T.held && DRG.T.ph !== 'home' && DRG.T.ph !== 'land' && DRG.T.ph !== 'off' && DRG.T.k !== 'snack') { DRG.T.ph = 'home'; DRG.T.pt = 0; } } else dragIdle(dt, t);
+    const air = DRG.mode === 'fly' && DRG.T && DRG.T.up; D.position.set(DRG.p.x, DRG.p.y - (air ? D.userData.bind.root.y * DRG.sc : 0), DRG.p.z); if (DRG.mode === 'perch') D.position.y = dragHome().y; D.rotation.y = DRG.yaw; drgPoseApply(D, dt); D.updateMatrixWorld(true);
+    const a = D.userData.bones.footL.getWorldPosition(_da), b = D.userData.bones.footR.getWorldPosition(_db); a.add(b).multiplyScalar(.5); a.y -= .1 * DRG.sc; DRG.clawV.subVectors(a, DRG.claw).multiplyScalar(1 / dt); if (DRG.clawV.length() > 45) DRG.clawV.setLength(45); DRG.claw.copy(a);
+    dragGrow(); }
+  dphTick(dt); dragFire(dt, t); if (DRG.den) dragDenCam(dt); dragHud();
+}
+
+/* ---------- clicking it ---------- */
+function dragSend() { const o = dragSave(); if (!DRG.D || DRG.hatch) return false; if (DRG.mode === 'fly') return true; if (o.st !== 'adult') { dragCry(1); DRG.pet = 1.4; return true; } if (GAME.state !== 'wave') return false; if (DRG.cd > 0) { floatText(DRG.p.x, DRG.p.y + 9, DRG.p.z, `Resting · ${Math.ceil(DRG.cd)} s`, '#ffd65a'); return true; } dragGo({ k: 'raid', T: 24, first: R() * 2 | 0 }); bannerText(`${dragName()} takes off`, ''); return true; }
+function dragClick(cx, cy) {
+  if (!dragOn()) return false; const hit = (x, y, z, r) => { _da.set(x, y, z).project(camera); if (_da.z > 1) return false; const sx = (_da.x * .5 + .5) * innerWidth, sy = (-_da.y * .5 + .5) * innerHeight; const u = _db.set(0, 1, 0).transformDirection(camera.matrixWorld); _dc.set(x + u.x * r, y + u.y * r, z + u.z * r).project(camera); const pr = Math.hypot((_dc.x - _da.x) * innerWidth / 2, (_dc.y - _da.y) * innerHeight / 2); return Math.hypot(cx - sx, cy - sy) < Math.max(MOBILE ? 40 : 26, pr); };
+  const F = DRG.float; if (F && F.fly == null && hit(F.x, F.y + 1.4, F.z, 3)) { F.fly = 0; F.from = F.g.position.clone(); dragSave().miss = 0; AU.coin(); AU.tone(523, 1046, .5, .14, 'triangle'); dragBurst(F.x, F.y + 1.5, F.z, 1); return true; }
+  if (DRG.egg && !DRG.hatch) { const p = DRG.egg.position; if (hit(p.x, p.y + 1, p.z, 1.8)) { if (dragCanFeed()) dragFeed(); else floatText(p.x, p.y + 3, p.z, dragSave().fedR === dragSave().round ? 'Already fed this round' : `Food costs ${DRG_COST} coins`, '#ffd65a'); return true; } }
+  if (DRG.D && DRG.D.visible && DRG.mode === 'perch') { const s = DRG.sc; if (hit(DRG.p.x, DRG.p.y + (DRG.st === 'baby' ? 1 : 2.6) * s, DRG.p.z, (DRG.st === 'baby' ? 1.6 : 3.1) * s)) return dragSend(); } return false;
+}
+
+/* ---------- the button, the panel and the close-up ---------- */
+function dragUi() {
+  if ($('#drgC')) return; const st = document.createElement('style'); st.textContent = `#drgC{position:fixed;right:calc(max(10px,env(safe-area-inset-right)) + 44px);bottom:max(8px,env(safe-area-inset-bottom));z-index:22;display:none;align-items:center;gap:9px;padding:6px 14px 6px 6px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer;text-align:left;max-width:240px}
+#drgC i{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:19px;background:conic-gradient(var(--dc,#ffb347) calc(var(--dp,0)*1%),rgba(255,255,255,.14) 0);position:relative;flex:none}#drgC i::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#131c2b}#drgC i span{position:relative}#drgC b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#drgC small{display:block;font:500 11.5px system-ui;opacity:.8;white-space:nowrap}#drgC.go{border-color:var(--dc,#ffb347);box-shadow:0 0 14px -3px var(--dc,#ffb347)}
+#drgP{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);z-index:47;width:min(320px,calc(100vw - 24px));display:none;padding:16px;border-radius:14px;border:1px solid var(--line);background:rgba(12,20,34,.97);color:#fff;font:500 13.5px/1.45 system-ui,sans-serif;box-shadow:0 14px 44px rgba(0,0,0,.5)}#drgP.on{display:block}#drgP h3{margin:0 0 2px;font:700 18px Cinzel,serif}#drgP p{margin:6px 0 10px;opacity:.88}#drgP label{display:block;font-size:12px;opacity:.8;margin-bottom:4px}
+#drgP .r{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}#drgP .r button{flex:1 1 auto}#drgN{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font:600 15px system-ui}#drgP .bar{height:8px;border-radius:5px;background:rgba(255,255,255,.13);overflow:hidden;margin:4px 0 2px}#drgP .bar i{display:block;height:100%;background:var(--dc,#ffb347)}#drgP .sw{display:flex;gap:5px;margin:8px 0}#drgP .sw i{width:24px;height:24px;border-radius:50%;border:1px solid rgba(255,255,255,.35)}#drgP .x{position:absolute;right:8px;top:8px;width:32px;height:32px;border:0;background:none;color:#fff;font-size:20px;cursor:pointer}
+body.drgDen .ov,body.drgDen #hud,body.drgDen #banner{visibility:hidden!important}body.jfOn #drgC{display:none!important}#drgP{max-height:calc(100vh - 90px);overflow:auto}#drgP button:disabled{opacity:.45;cursor:default}body.touch #drgC{right:calc(max(10px,env(safe-area-inset-right)) + 46px);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 124px);padding:5px}body.touch #drgC div{display:none}@media(max-height:520px){#drgP{bottom:8px;max-height:calc(100vh - 16px);padding:12px 14px}}`; document.head.append(st);
+  const c = document.createElement('button'); c.id = 'drgC'; c.innerHTML = '<i><span></span></i><div><b></b><small></small></div>'; const p = document.createElement('div'); p.id = 'drgP'; document.body.append(c, p); c.onclick = e => { e.stopPropagation(); AU.init(); AU.ui(); if (p.classList.contains('on')) p.classList.remove('on'); else dragPanel(true); c.blur(); }; for (const el of [c, p]) for (const k of ['pointerdown', 'mousedown', 'touchstart']) el.addEventListener(k, e => e.stopPropagation(), { passive: true });
+}
+const dragCss = c => { const v = new THREE.Color(...c).convertLinearToSRGB(); return '#' + v.getHexString(THREE.LinearSRGBColorSpace); };
+function dragHud(force) {
+  const o = save.dragon; if (!force && GAME.time - (DRG.ht || 0) < .25 && GAME.time >= (DRG.ht || 0)) return; DRG.ht = GAME.time; const on = o && o.st !== 'none' && RUN && /wave|cleared|report|shop|tree|boons|paused/.test(GAME.state) && !JF.on && !FPV.on; if (!on) { const c = $('#drgC'); if (c) c.style.display = 'none'; const p = $('#drgP'); if (p && !DRG.den) p.classList.remove('on'); return; }
+  dragUi(); const c = $('#drgC'), n = !o.name && o.st !== 'egg' ? 'Name your dragon' : dragName(), ad = o.st === 'adult', need = DRG_FOOD[o.st], fly = DRG.mode === 'fly', pc = o.st === 'egg' ? o.fed / DRG_FEEDS : need ? o.food / need : 1 - DRG.cd / DRG_CD, tx = o.st === 'egg' ? (o.fed >= DRG_FEEDS ? 'Hatching' : o.fedR === o.round ? `Fed · ${o.fed} of ${DRG_FEEDS} rounds` : `Hungry · ${o.fed} of ${DRG_FEEDS} rounds`) : need ? `${Math.min(o.food, need)} of ${need} gulls` : fly ? 'Out fighting' : DRG.cd > 0 && GAME.state === 'wave' ? `Resting · ${Math.ceil(DRG.cd)} s` : 'Ready';
+  const key = [n, tx, pc.toFixed(2), o.st].join('|'); if (key !== DRG.hk) { DRG.hk = key; c.querySelector('i span').textContent = o.st === 'egg' ? '🥚' : '🐉'; c.querySelector('b').textContent = n; c.querySelector('small').textContent = tx; c.style.setProperty('--dp', Math.round(clamp(pc, 0, 1) * 100)); const col = dragCss(drgGenome(o.seed).main); c.style.setProperty('--dc', col); $('#drgP').style.setProperty('--dc', col); c.classList.toggle('go', dragCanFeed() || (ad && DRG.cd <= 0 && !fly && GAME.state === 'wave')); if ($('#drgP').classList.contains('on') && document.activeElement !== $('#drgN')) dragPanel(); } c.style.display = 'flex';
+}
+function dragPanel(open) {
+  dragUi(); const p = $('#drgP'), o = dragSave(); if (o.st === 'none') { p.classList.remove('on'); return; } if (open) p.classList.add('on'); if (!p.classList.contains('on')) return; const G = drgGenome(o.seed), st = o.st, need = DRG_FOOD[st], wave = GAME.state === 'wave', nm = { egg: 'Dragon egg', baby: 'Baby dragon', teen: 'Adolescent dragon', adult: 'Full-grown dragon' }[st];
+  const say = st === 'egg' ? (o.fed >= DRG_FEEDS ? 'It is about to hatch.' : `Feed it once every round. It hatches after ${DRG_FEEDS} rounds of food, and a round you miss simply doesn’t count.`) : st === 'baby' ? 'It eats the seagulls you shoot. It will fly out and catch them itself.' : st === 'teen' ? 'Still growing, and always hungry. Keep shooting seagulls. It has started to breathe fire.' : 'Click it during a wave to send it out. It burns boats, picks them up and drops them on each other. Sometimes it goes by itself.';
+  p.innerHTML = `<button class="x" aria-label="Close">×</button><h3></h3><div style="opacity:.8">${nm} · ${drgHue(G)}</div><div class="sw">${[G.main, G.back, G.belly, G.mem, G.acc].map(c => `<i style="background:${dragCss(c)}"></i>`).join('')}</div>${st === 'adult' ? `<p>${say}</p><div>Boats sunk: <b>${o.sunk | 0}</b></div>` : `<div class="bar"><i style="width:${(st === 'egg' ? o.fed / DRG_FEEDS : Math.min(1, o.food / need)) * 100}%"></i></div><small>${st === 'egg' ? `${o.fed} of ${DRG_FEEDS} rounds` : `${Math.min(o.food, need)} of ${need} gulls`}</small><p>${say}</p>`}${st === 'egg' ? '' : `<label for="drgN" style="margin-top:8px">Name</label><input id="drgN" maxlength="18" autocomplete="off" placeholder="Give it a name">`}<div class="r">${st === 'egg' && o.fed < DRG_FEEDS ? `<button class="btn" id="drgF"${dragCanFeed() ? '' : ' disabled'}>${o.fedR === o.round ? 'Fed this round' : `Feed it · ${DRG_COST} coins`}</button>` : ''}${st === 'adult' && wave ? `<button class="btn" id="drgS"${DRG.cd > 0 || DRG.mode === 'fly' ? ' disabled' : ''}>Send it out</button>` : ''}${!wave ? `<button class="btn2" id="drgV">${DRG.den ? 'Back' : 'Look closer'}</button>` : ''}</div>`;
+  p.querySelector('h3').textContent = dragName(); p.querySelector('.x').onclick = () => { AU.ui(); p.classList.remove('on'); if (DRG.den) dragDen(false); }; const f = $('#drgF'), s = $('#drgS'), v = $('#drgV'), n = $('#drgN'); if (f) f.onclick = () => { dragFeed(); if (typeof updateShop === 'function') updateShop(); }; if (s) s.onclick = () => { dragSend(); p.classList.remove('on'); }; if (v) v.onclick = () => { AU.ui(); dragDen(!DRG.den); };
+  if (n) { n.value = o.name; const keep = () => { o.name = n.value.replace(/[<>&]/g, '').trim().slice(0, 18); persist(); p.querySelector('h3').textContent = dragName(); dragHud(true); }; n.oninput = keep; for (const k of ['keydown', 'keyup', 'keypress']) n.addEventListener(k, e => { e.stopPropagation(); if (k === 'keydown' && (e.key === 'Enter' || e.key === 'Escape')) { keep(); n.blur(); AU.coin(); dragPanel(); } }); }
+}
+/* the close-up: the camera goes to the cliff edge and circles; drag to turn it, click the dragon to stroke it */
+function dragDen(on, quiet) { if (dragSave().st === 'none') on = false; DRG.den = on; document.body.classList.toggle('drgDen', on); if (on) { DRG.da = 1.5; DRG.dk = 0; DRG.woke = GAME.time; if (!quiet) dragPanel(true); } else { GAME.dbgCam = null; dragPanel(); } }
+function dragDenCam(dt) {
+  if (GAME.state === 'wave' || GAME.state === 'menu') { dragDen(false); return; } DRG.woke = GAME.time; if (!DRG.dd) DRG.da += dt * .10; const o = dragSave(), egg = o.st === 'egg' || DRG.hatch, h = dragHome(), s = egg ? 1.1 : DRG.sc * (o.st === 'baby' ? .75 : 1), r = egg ? 7.5 : o.st === 'baby' ? 10.5 * s : 13.5 * s, c = egg ? 1.6 : o.st === 'baby' ? 2.1 * s / .75 : 3.2 * s, a = DRG.da, x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r; GAME.dbgCam = { p: [x, h.y + c + r * .22, z], t: [h.x, h.y + c * .9, h.z] };
+}
+cv.addEventListener('pointerdown', e => { if (!DRG.den) return; DRG.dd = { x: e.clientX, m: 0 }; }); addEventListener('pointermove', e => { const d = DRG.dd; if (!d) return; DRG.da -= (e.clientX - d.x) * .006; d.m += Math.abs(e.clientX - d.x); d.x = e.clientX; });
+addEventListener('pointerup', () => { const d = DRG.dd; DRG.dd = null; if (d && d.m < 6 && DRG.den && DRG.D && DRG.D.visible && !DRG.hatch) { DRG.pet = 2.4; DRG.petY = clamp(dragAng(DRG.da - DRG.yaw), -1, 1); AU.tone(70, 58, .9, .16, 'sawtooth'); AU.tone(74, 60, .9, .14, 'sawtooth', .3); } });
+
+/* ---------- dev panel ---------- */
+function dragDev(sel, num, row) {
+  const o = dragSave(), b = (k, n) => `<button class="btn2" data-drg="${k}" style="margin:2px">${n}</button>`; return '<h3>Pet dragon</h3>' + row('Dragon', sel('drgOn', [['1', 'On'], ['0', 'Off']], lsGet('refort.dragon') === '0' ? '0' : '1')) + row('Skip to', b('float', 'Egg drifts in') + b('egg', 'Egg in the nest') + b('hatch', 'Ready to hatch') + b('baby', 'Baby') + b('teen', 'Adolescent') + b('adult', 'Full grown') + b('none', 'No dragon')) + row('Colour', b('col', 'Roll a new colour') + ` <span class="note">${o.seed ? drgHue(drgGenome(o.seed)) : 'none yet'}</span>`) + row('Send it out', b('burn', 'Only burn') + b('grab', 'Only grab and drop') + b('both', 'Both')) + row('Boats', b('toss', 'Throw every boat in the air') + b('light', 'Set them alight'));
+}
+function dragDevWire(e) {
+  const s = e.querySelector('[data-dv="drgOn"]'); if (s) s.onchange = () => { lsSet('refort.dragon', s.value); }; e.querySelectorAll('[data-drg]').forEach(b => b.onclick = () => { const k = b.dataset.drg, o = dragSave(); if (GAME.state === 'paused' && typeof togglePause === 'function') togglePause(); dragCheat(k); if (k === 'col' || /none|egg|hatch|baby|teen|adult/.test(k)) devPanel(); });
+}
+function dragCheat(k) {
+  const o = dragSave(), ns = () => 1 + (R() * 2147483000 | 0); if (/^(egg|hatch|baby|teen|adult|none|col)$/.test(k)) { dragClean(); if (!o.seed || k === 'col') o.seed = ns(); if (k !== 'col') { o.st = k === 'hatch' ? 'egg' : k; o.fed = k === 'hatch' ? DRG_FEEDS : 0; o.food = 0; o.fedR = -1; } DRG.hatch = null; persist(); DRG.cd = 0; dragHud(true); }
+  else if (k === 'float') { o.st = 'none'; dragFloat(); } else if (/burn|grab|both/.test(k)) { DRG.force = k === 'both' ? '' : k; DRG.cd = 0; dragGo({ k: 'raid', T: 24, first: 0 }); }
+  else if (k === 'toss') { for (const b of boats) if (dragCan(b) && !dragBig(b)) { const B = dphWake(b); B.v.y += rr(8, 13); B.v.x += rr(-4, 4); B.w.set(rr(-2, 2), rr(-1, 1), rr(-2.5, 2.5)); } } else if (k === 'light') for (const b of boats) if (dragCan(b)) { if (!DF.m) dfInit(); b.dfH = 3; }
+}
+Object.assign(window.REFORT, { DRG, DF, DPH, dragCheat, dragSave, dragClick, dragSend, dragFeed, dragDen, dragGull, dphWake, dfPool, dfJet, dragTick, dragPanel });
 
 // ================= V4 (dev): cheat codes, typed into Settings. All of them are for fun only: none changes damage, coins or the odds =================
 /* A code unlocks once your best run reaches its wave (the first at wave 30, one more each wave after). Dev mode unlocks the lot.

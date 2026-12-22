@@ -4,7 +4,7 @@
    cold air, so it dims from white through orange to red and is left as smoke. The parcels share one coarse grid of air: they drag it
    along, are carried by it, are pushed out of crowded cells and curl in its shear. They break on hulls, fan out over the water and set
    light to what they touch. A burning boat keeps burning on its own fuel, heats its neighbours and is put out by the sea. */
-var DF = { n: 0, max: MOBILE ? 560 : 1700, m: null, wind: [.9, 0, .5], pools: [], t: 0, glow: [], grid: new Map(), solids: [], floor: null, amb: 1 };
+var DF = { n: 0, max: MOBILE ? 620 : 2300, m: null, wind: [.9, 0, .5], pools: [], t: 0, glow: [], grid: new Map(), solids: [], floor: null, amb: 1 };
 const DF_C = 2.4; // the size of one cell of air, in metres
 function dfNoiseTex() {
   const N = 256, r = drgRnd(42), lay = [4, 8, 16, 32, 64].map(n => { const v = new Float32Array(n * n * 2); for (let i = 0; i < v.length; i++) v[i] = r(); return [n, v]; }), d = new Uint8Array(N * N * 4), sm = t => t * t * (3 - 2 * t);
@@ -36,7 +36,7 @@ float t=hot*(.40+.80*d*smoothstep(.28,.74,rd*.55+nn*.45));vec3 fc=bb(t);float fa
 vec3 n=normalize(vec3(vU+(a.xz-.5)*.9,sqrt(max(0.,1.-r*r))+.25));float li=.5+.5*dot(n,uSunV);vec3 base=mix(vec3(.30,.285,.27),vec3(.060,.054,.050),vR.y);vec3 sc=base*(uAmb*(.55+.45*n.y)+uSunC*li*li*.75)+bb(clamp(hot*1.6,0.,.5))*smoothstep(.03,.22,hot)*.55*d;
 float sa=d*vR.y*(1.-smoothstep(.12,.46,hot))*.85;if(vR.w>1.5){sc=(uAmb*.62+uSunC*li*.42);sa=d*.34*(1.-age);}
 float soft=smoothstep(-.12*vSz,.42*vSz,vWy-vFl),k=vR.x*soft*smoothstep(1.2,5.,vZ);fa*=k;sa*=k;
-float fg=uFogK.x*(.25+.75*smoothstep(uFogK.y,uFogK.z,vZ));sc=mix(sc,uFogC,fg);fa*=1.-fg*.8;
+float fg=smoothstep(uFogK.y,uFogK.z,vZ);sc=mix(sc,uFogC,fg);fa*=1.-fg*.5;
 vec3 c=fc*fa;float al=fa*mix(.93,.70,smoothstep(.3,.8,t));gl_FragColor=vec4(c+sc*sa*(1.-al*.7),al+sa*(1.-al));}` });
   DF.m = new THREE.Mesh(g, m); DF.m.frustumCulled = false; DF.m.renderOrder = 6; scene.add(DF.m); DF.g = g; g.instanceCount = 0;
 }
@@ -53,7 +53,7 @@ function dfJet(p, d, v, pow, dt, size = 1) {
 }
 function new_(d, ux) { const ax = ux, ay = 1 - ux; let x = ay * d.z, y = -ax * d.z, z = ax * d.y - ay * d.x; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; return [x, y, z, d.y * z - d.z * y, d.z * x - d.x * z, d.x * y - d.y * x]; }
 /* flames standing on something that burns: k is how fiercely */
-function dfFlame(x, y, z, k, w, vx = 0, vz = 0) { dfAdd(x + rr(-w, w), y + rr(-.1, .15), z + rr(-w, w), vx + rr(-.3, .3), rr(1.2, 2.6), vz + rr(-.3, .3), { T: rr(.66, .90), fuel: rr(.3, .6) * k, life: rr(.6, 1.15), sz: rr(.55, .95) * (.55 + .5 * k), gr: rr(.2, .6) * k, std: rr(.6, 1.25), soot: .1 }); }
+function dfFlame(x, y, z, k, w, vx = 0, vz = 0) { dfAdd(x + rr(-w, w), y + rr(-.1, .15), z + rr(-w, w), vx + rr(-.3, .3), rr(1.2, 2.6), vz + rr(-.3, .3), { T: rr(.66, .90), fuel: rr(.3, .6) * k, life: rr(.55, 1.05), sz: rr(.6, 1.05) * (.55 + .5 * k), gr: rr(.2, .6) * k, std: rr(.6, 1.25), soot: .1 }); }
 function dfSmoke(x, y, z, k, w) { dfAdd(x + rr(-w, w), y, z + rr(-w, w), rr(-.5, .5), rr(2.4, 4), rr(-.5, .5), { kind: 1, T: rr(.16, .3), soot: rr(.7, 1), life: rr(2.2, 4.4), sz: rr(.6, 1) * k, gr: rr(.8, 1.4) * k }); }
 function dfSteam(x, y, z, n, k = 1) { for (let i = 0; i < n; i++) dfAdd(x + rr(-1, 1) * k, y, z + rr(-1, 1) * k, rr(-1, 1), rr(1.2, 3.4), rr(-1, 1), { kind: 2, T: 0, life: rr(1, 2.2), sz: rr(.5, 1) * k, gr: rr(1.2, 2.4) * k }); }
 /* burning oil on the water */
@@ -70,7 +70,7 @@ function dfStep(dt) {
     /* burning, then cooling: by radiation while it is very hot, by mixing with the air all the time */
     if (k0 === 0) { const bn = Math.min(fuel[i], dt * (1.1 + 1.5 * Tm)); fuel[i] -= bn; Tm += bn * .80; soot[i] = Math.min(1, soot[i] + bn * .42 + (Tm < .45 ? dt * 1.5 : 0)); Tm -= dt * (1.15 * Tm * Tm * Tm * Tm + .52 * Tm / (.45 + s * .35)); if (Tm < 0) Tm = 0; T[i] = Math.min(Tm, 1.15); }
     /* the air: shared by everything in the same cell, dragged along by the jet, moving with the wind elsewhere */
-    const g = G.get(key(X, Yy, Z)), w = g[3], cv = 6.5, dg = Math.min(1, dt * (.55 + 1.5 / (.35 + s))), mixk = w / (w + cv), ax = lerp(W[0], g[0] / w, mixk), ay = g[1] / w * mixk, az = lerp(W[2], g[2] / w, mixk); a += (ax - a) * dg; b += (ay - b) * dg; c += (az - c) * dg;
+    const g = G.get(key(X, Yy, Z)), w = g[3], cv = 6.5, dg = Math.min(1, dt * (.55 + 1.5 / (.35 + s)) * (DF.std[i] && k0 === 0 ? .35 + u * .9 : 1)), mixk = w / (w + cv), ax = lerp(W[0], g[0] / w, mixk), ay = g[1] / w * mixk, az = lerp(W[2], g[2] / w, mixk); a += (ax - a) * dg; b += (ay - b) * dg; c += (az - c) * dg;
     b += dt * (k0 === 2 ? 1.2 : 15.5 * Tm / (1 + s * .16) + (soot[i] > .3 ? 1.3 : 0) - (Tm > .7 && age[i] < .3 ? 4 : 0));
     /* crowded cells push outwards, and shear rolls the parcels over: a curl of smooth noise that grows with speed and heat */
     { const e = DF_C, px = cell(X + e, Yy, Z) - cell(X - e, Yy, Z), py = cell(X, Yy + e, Z) - cell(X, Yy - e, Z), pz = cell(X, Yy, Z + e) - cell(X, Yy, Z - e), q = dt * .16; a -= clamp(px, -40, 40) * q; b -= clamp(py, -40, 40) * q * .7; c -= clamp(pz, -40, 40) * q; }

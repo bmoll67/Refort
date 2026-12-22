@@ -292,8 +292,7 @@ function* drgMake(stage, G, q = 1) {
       const thr = limb < .3 ? drgS(PT.hd - 3.6 * P.neck, PT.hd - .6 * P.neck, w.s) * drgS(.1, -.5, w.up) : 0;
       hide.v([x, y, z], bones, col, null, [fine, Math.max(bel, mouth), onHead || jaw ? .25 : thr]); if (i % 2500 === 2499) yield; }
     for (const k of S.idx) hide.ix.push(k + v0); hide.mirror(v0, i0, true); yield; };
-  const zc = H[2] - .16 * h, zb = z => z, top = Math.max(H[1], J.wHa[1]) + 1.2, inHead = (x, y, z) => x < .9 * h && (z - H[2]) + (y - H[1]) * .55 > -.16 * h && y > H[1] - .9 * h, box = [[0, -.2, J['tl' + DRG_NT][2] - .4], [J.wHa[0] + .4, top, H[2] + 2 * h]], ch = P.cell * q, hh = P.hcell * q;
-  void zc; void zb;
+  const top = Math.max(H[1], J.wHa[1]) + 1.2, inHead = (x, y, z) => x < .9 * h && (z - H[2]) + (y - H[1]) * .55 > -.16 * h && y > H[1] - .9 * h, box = [[0, -.2, J['tl' + DRG_NT][2] - .4], [J.wHa[0] + .4, top, H[2] + 2 * h]], ch = P.cell * q, hh = P.hcell * q;
   yield* part(prims, ch, box, (x, y, z) => !((z - H[2]) + (y - H[1]) * .55 > -.16 * h + ch * 2.6 && y > H[1] - .9 * h && x < .9 * h));
   yield* part(prims.filter(p => p.az > H[2] - 2.2 || p.az + p.bz > H[2] - 2.2), hh, [[0, H[1] - .9 * h, H[2] - .6 * h], [.8 * h, H[1] + .8 * h, H[2] + 1.75 * h]], inHead);
   yield* part(drgJawPrims(P, J), hh, [[0, H[1] - .6 * h, H[2] - .1], [.5 * h, H[1] + .1 * h, H[2] + 1.7 * h]], null, true);
@@ -311,7 +310,7 @@ function* drgMake(stage, G, q = 1) {
     const tk = P.tooth, up = i => { const t = i / 12; return hq(lerp(.208, .095, Math.pow(t, .9)), -.125, .60 + t * .84); }, lo = i => { const t = i / 11; return hq(lerp(.168, .068, Math.pow(t, .9)), -.175, .6 + t * .75); };
     for (let i = 0; i < 13; i++) { const f = i === 10 || i === 11 ? 1.9 : i === 5 ? 1.35 : .75 + .25 * Math.sin(i * 2.3); drgHorn(horn, up(i), [.10, -1, -.05], .105 * f * tk * h, .022 * Math.sqrt(f) * h * (.5 + .5 * tk), hd, ivory, { bend: [-.1, 0, -.45], n: 6, seg: 7, pw: .7 }); }
     for (let i = 0; i < 12; i++) { const f = i === 10 ? 1.7 : i === 6 ? 1.25 : .7 + .25 * Math.sin(i * 1.9); drgHorn(horn, lo(i), [.10, 1, -.05], .095 * f * tk * h, .020 * Math.sqrt(f) * h * (.5 + .5 * tk), B.jaw, ivory, { bend: [-.1, 0, -.4], n: 6, seg: 7, pw: .7 }); }
-    for (const [p, a, f, l] of P.toes) { const c = P.claw * P.lr; drgHorn(horn, [p[0], p[1] + .02 * c, p[2]], [Math.sin(a), .28, Math.cos(a)], .36 * c * (f === 'hand' ? .88 : 1), .072 * c, drgBi(f), nail, { bend: [0, -1.35, 0], n: 12, seg: 9, sink: .9, pw: .62 }); void l; }
+    for (const [p, a, f, l] of P.toes) { const c = P.claw * P.lr; drgHorn(horn, [p[0], p[1] + .02 * c, p[2]], [Math.sin(a), .28, Math.cos(a)], .36 * c * (f === 'hand' ? .88 : 1), .072 * c, drgBi(f), nail, { bend: [0, -1.35, 0], n: 12, seg: 9, sink: .9, pw: .62 });  }
     drgHorn(horn, J.wHa, [.25, .5, 1], .5 * P.wing * (.6 + .4 * P.claw), .07 * P.wing, drgBi('wHa'), nail, { bend: [.3, -.9, 0], n: 12, seg: 9, pw: .65 }); // the hook at the wrist of the wing
     /* a double row of small studs either side of the spine */
     if (hs > .4) for (let i = 0; i < 26; i++) { const s = lerp(2.4, PT.hd - .5, i / 25), a = PT.at(s), n = new THREE.Vector3(0, a.t.z, -a.t.y), rr0 = drgTop(prims, a.p, [.42, n.y * .9, n.z * .9]); if (rr0) drgHorn(horn, rr0, [.42, n.y, n.z - .5], .13 * hs * (.6 + .4 * Math.sin(i / 25 * Math.PI)), .045, drgNear(PT, J, s), hc, { n: 5, seg: 6, bend: [0, 0, -.5] }); }
