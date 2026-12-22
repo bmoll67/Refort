@@ -278,10 +278,11 @@ function s6Update(t, dt) {
 }
 /* ---------- the dev panel ---------- */
 function v6Dev(sel, num, row) {
-  return '<h3>Update 6 · The rolling sea <span class="hst">(dev only)</span></h3>' + row('Sea', sel('v6sea', [['1', 'New rolling sea'], ['0', 'Old sea, to compare']], lsGet('refort.v6sea') === '0' ? '0' : '1')) + row('Swell', sel('v6size', [['.5', 'Calm'], ['1', 'Normal'], ['1.5', 'Heavy'], ['2.1', 'Storm']], String(S6.size).replace(/^0/, '')))
+  return '<h3>Update 6 <span class="hst">(dev only)</span></h3>' + row('Skill tree', sel('v6tree', [['1', 'Reveals as you unlock'], ['0', 'Whole tree, to compare']], lsGet('refort.v6tree') === '0' ? '0' : '1')) + row('Sea', sel('v6sea', [['1', 'New rolling sea'], ['0', 'Old sea, to compare']], lsGet('refort.v6sea') === '0' ? '0' : '1')) + row('Swell', sel('v6size', [['.5', 'Calm'], ['1', 'Normal'], ['1.5', 'Heavy'], ['2.1', 'Storm']], String(S6.size).replace(/^0/, '')))
     + `<div class="row"><div class="note">Weather and season move the swell too. ${POTATO ? 'Potato quality always keeps the old sea.' : ''}</div></div>`;
 }
 function v6DevWire(e) {
+  const t = e.querySelector('[data-dv="v6tree"]'); if (t) t.onchange = () => { try { localStorage.setItem('refort.v6tree', t.value); } catch (_) { } };
   const a = e.querySelector('[data-dv="v6sea"]'); if (a) a.onchange = () => { try { localStorage.setItem('refort.v6sea', a.value); } catch (_) { } };
   const b = e.querySelector('[data-dv="v6size"]'); if (b) b.onchange = () => { S6.size = +b.value || 1; try { localStorage.setItem('refort.v6size', b.value); } catch (_) { } };
 }

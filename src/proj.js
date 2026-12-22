@@ -23,18 +23,27 @@ var PJ = {};
   const lz = (pts, seg = 18) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(Math.max(.0005, p[0]), p[1])), seg); g.rotateX(Math.PI / 2); return g; };
   const fin = (h, l, t, sweep) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(l, 0); s.lineTo(l - sweep, h); s.lineTo(l - sweep - l * .35, h); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }); g.translate(0, 0, -t / 2); g.rotateY(-Math.PI / 2); return g; };
   const add = (grp, geo, mat, x = 0, y = 0, z = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.z = rz; grp.add(m); return m; };
+  /* a rocket used to be 13 separate parts, each drawn on its own. The plain painted parts are now joined into one mesh with their colours baked in */
+  PJ.paint = sm(0xffffff, .45, .35, { vertexColors: true });
+  PJ.glow = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false });
+  const join = parts => { const P = [], N = [], C = [], c = new THREE.Color(), m = new THREE.Matrix4(); let ix = 0;
+    for (const [geo, col, z, rz] of parts) { const g = geo.index ? geo.toNonIndexed() : geo.clone(); if (!g.attributes.normal) g.computeVertexNormals(); g.applyMatrix4(m.makeRotationZ(rz || 0).setPosition(0, 0, z || 0)); c.set(col); const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); C.push(c.r, c.g, c.b); } }
+    const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return o; };
+  const ring = (geo, col, z, n, off) => Array.from({ length: n }, (_, i) => [geo, col, z, i / n * TAU + off]);
   // ---- artillery shell (field gun and cannon turret): ogive nose, fuze, copper driving band, boat tail ----
   const shellBody = lz([[.0, -.42], [.1, -.42], [.13, -.36], [.13, .06], [.12, .2], [.095, .32], [.06, .41], [.035, .45]]);
   const shellFuze = lz([[.036, .445], [.03, .5], [.016, .55], [0, .565]], 12);
   const shellBand = lz([[.137, -.3], [.137, -.22]], 18);
   const shellBase = new THREE.CircleGeometry(.1, 14); shellBase.rotateY(Math.PI); shellBase.translate(0, 0, -.42);
-  PJ.shell = () => { const g = new THREE.Group(); add(g, shellBody, PJ.olive); add(g, shellFuze, PJ.brass); add(g, shellBand, PJ.copper); add(g, shellBase, PJ.dark); return g; };
+  const shellTrim = join([[shellFuze, 0xc9a048], [shellBand, 0xb8683a], [shellBase, 0x2a2d31]]);
+  PJ.shell = () => { const g = new THREE.Group(); add(g, shellBody, PJ.olive); add(g, shellTrim, PJ.paint); return g; };
   // ---- mortar bomb: teardrop body, tail boom with fins, fuze ----
   const mbBody = lz([[0, -.15], [.09, -.12], [.17, .05], [.18, .2], [.15, .38], [.09, .5], [.04, .56]]);
   const mbFuze = lz([[.042, .555], [.036, .62], [.02, .66], [0, .67]], 12);
   const mbBoom = lz([[.05, -.6], [.05, -.13]], 10);
   const mbFin = fin(.17, .3, .012, .05);
-  PJ.mortar = () => { const g = new THREE.Group(); add(g, mbBody, PJ.oliveM); add(g, mbFuze, PJ.brass); add(g, mbBoom, PJ.dark); for (let i = 0; i < 6; i++) { const f = new THREE.Mesh(mbFin, PJ.dark); f.rotation.z = i / 6 * TAU; f.position.z = -.6; g.add(f); } return g; };
+const mbTrim = join([[mbFuze, 0xc9a048], [mbBoom, 0x2a2d31], ...ring(mbFin, 0x2a2d31, -.6, 6, 0)]);
+  PJ.mortar = () => { const g = new THREE.Group(); add(g, mbBody, PJ.oliveM); add(g, mbTrim, PJ.paint); return g; };
   // ---- rocket: slim body, nose cone, canards, tail fins, nozzle and a flickering exhaust flame ----
   const rkBody = lz([[.0, -.5], [.055, -.5], [.06, -.46], [.06, .3], [.045, .42], [.02, .5], [0, .52]], 14);
   const rkBand = lz([[.062, .18], [.062, .25]], 14);
@@ -42,13 +51,8 @@ var PJ = {};
   const rkFin = fin(.12, .17, .008, .06), rkCan = fin(.06, .07, .006, .025);
   const flameG = new THREE.ConeGeometry(.045, .5, 10, 1, true); flameG.rotateX(-Math.PI / 2); flameG.translate(0, 0, -.85);
   const flameC = new THREE.ConeGeometry(.025, .26, 8, 1, true); flameC.rotateX(-Math.PI / 2); flameC.translate(0, 0, -.73);
-  PJ.rocket = () => {
-    const g = new THREE.Group(); add(g, rkBody, PJ.white); add(g, rkBand, PJ.red); add(g, rkNoz, PJ.dark);
-    for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(rkFin, PJ.dark); f.rotation.z = i / 4 * TAU + Math.PI / 4; f.position.z = -.5; g.add(f); }
-    for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(rkCan, PJ.dark); f.rotation.z = i / 4 * TAU + Math.PI / 4; f.position.z = .22; g.add(f); }
-    const fl = add(g, flameG, PJ.glowO), fc = add(g, flameC, PJ.glowY); g.userData.flame = [fl, fc];
-    return g;
-  };
+  const rkAll = join([[rkBody, 0xe9e6dc], [rkBand, 0xb3241e], [rkNoz, 0x2a2d31], ...ring(rkFin, 0x2a2d31, -.5, 4, Math.PI / 4), ...ring(rkCan, 0x2a2d31, .22, 4, Math.PI / 4)]), rkFlame = join([[flameG, 0xffa040], [flameC, 0xfff0b0]]);
+  PJ.rocket = () => { const g = new THREE.Group(); add(g, rkAll, PJ.paint); g.userData.flame = [add(g, rkFlame, PJ.glow)]; return g; };
   // ---- aircraft bomb: long body, ogive nose, box fin tail ----
   const abBody = lz([[0, -.7], [.12, -.6], [.2, -.3], [.22, .25], [.18, .55], [.09, .75], [0, .8]]);
   const abFin = new THREE.BoxGeometry(.02, .24, .34);
@@ -61,7 +65,6 @@ var PJ = {};
 }
 
 // ================= ribbon trails =================
-var TRAILS = [];
 var trailTex = tex(64, 256, (g) => {
   // soft across the width, lumpy along the length
   for (let x = 0; x < 64; x++) { const e = Math.sin(x / 63 * Math.PI); g.fillStyle = `rgba(255,255,255,${(e * e).toFixed(3)})`; g.fillRect(x, 0, 1, 256); }
@@ -69,68 +72,91 @@ var trailTex = tex(64, 256, (g) => {
   for (let i = 0; i < 160; i++) { const r = 4 + R() * 14, x = R() * 64, y = R() * 256, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
 }, 1, 1, false);
 var TRAIL_T = {
-  smoke: { life: 2.6, w0: .35, w1: 2.6, c: [.86, .86, .84], a: .62, add: false, step: .35 },
-  wake: { life: .8, w0: .12, w1: .7, c: [.92, .93, .95], a: .28, add: false, step: .5 },
-  hot: { life: .25, w0: .09, w1: .05, c: [1, .62, .25], a: .95, add: true, step: .3 },
-  tracer: { life: .32, w0: .08, w1: .03, c: [1, .55, .2], a: 1, add: true, step: .25 },
+  smoke: { life: 2.6, w0: .35, w1: 2.6, c: [.86, .86, .84], a: .62, add: false, step: 2.2 },
+  wake: { life: .8, w0: .12, w1: .7, c: [.92, .93, .95], a: .28, add: false, step: 2.5 },
+  hot: { life: .25, w0: .09, w1: .05, c: [1, .62, .25], a: .95, add: true, step: 1.6 },
+  tracer: { life: .32, w0: .08, w1: .03, c: [1, .55, .2], a: 1, add: true, step: 1.6 },
 };
-class Trail {
-  constructor(type, owner) {
-    const T = TRAIL_T[type]; this.T = T; this.owner = owner; this.pts = []; this.dead = false; this.N = 90; this.vlen = 0;
-    const g = new THREE.BufferGeometry(), n = this.N * 2;
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage));
-    const idx = []; for (let i = 0; i < this.N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
-    this.mat = new THREE.MeshBasicMaterial({ map: trailTex, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: T.add ? THREE.AdditiveBlending : THREE.NormalBlending, fog: true });
-    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; scene.add(this.mesh);
-    TRAILS.push(this);
+/* All the trails in the sky are two draw calls: one for smoke and vapour, one for fire. A trail is a chain of short pieces in a shared
+   ring; a piece is written once when it is laid, and from then on the graphics card widens it, lifts it, turns it to the camera and
+   fades it by its age. The processor only ever touches the piece just behind each rocket. When a lot is flying, pieces are laid
+   longer and fade sooner, so a big barrage costs about the same as a small one. */
+class TrailSys {
+  constructor(N, add) {
+    this.N = N; this.n = 0; this.end = 0; this.lo = 1e9; this.hi = -1;
+    const g = this.g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2]);
+    const at = (k, sz) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * sz), sz).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
+    this.at = [at('p0', 4), at('p1', 4), at('d0', 4), at('d1', 4), at('q', 4), at('c', 4)]; g.instanceCount = 0;
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { uT: { value: 0 }, map: { value: trailTex } }),
+      /* p0, p1: the two ends and when each was laid. d0, d1: the way the trail runs at each end, and how far along it is. q: life, width at the start and end, how much it rises. c: colour and strength */
+      vertexShader: `attribute vec4 p0,p1,d0,d1,q,c;uniform float uT;varying vec4 vC;varying vec2 vU;
+#include <fog_pars_vertex>
+void main(){float e=position.x;vec4 P=mix(p0,p1,e),D=mix(d0,d1,e);float a=clamp((uT-P.w)/q.x,0.,1.);vU=vec2(position.y*.5+.5,D.w/6.);vC=vec4(c.rgb,c.a*(1.-a)*(1.-a));
+if(q.x<=0.||uT-p1.w>q.x||uT<p0.w-.5){gl_Position=vec4(2.,2.,2.,1.);return;}
+vec3 v=normalize(cameraPosition-P.xyz),s=cross(normalize(D.xyz+vec3(0.,0.,1e-5)),v);s/=max(length(s),1e-4);
+vec3 w=P.xyz+s*position.y*mix(q.y,q.z,sqrt(a))*(.86+.28*fract(D.w*.37));w.y+=a*q.w;vec4 mvPosition=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`,
+      fragmentShader: `uniform sampler2D map;varying vec4 vC;varying vec2 vU;
+#include <fog_pars_fragment>
+void main(){vec4 t=texture2D(map,vU);gl_FragColor=vec4(vC.rgb*t.rgb,vC.a*t.a);if(gl_FragColor.a<.004)discard;
+#include <tonemapping_fragment>
+#include <encodings_fragment>
+#include <fog_fragment>
+}` });
+    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.mesh.visible = false; scene.add(this.mesh);
   }
-  push(p, t) {
-    const L = this.pts[this.pts.length - 1];
-    if (L) { const d = L.p.distanceTo(p); if (d < this.T.step) { L.p.copy(p); L.t = t; return; } this.vlen += d; }
-    this.pts.push({ p: p.clone(), t, v: this.vlen, s: .8 + R() * .4 }); if (this.pts.length > this.N) this.pts.shift();
+  touch(i) { if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i; }
+  /* lay the next piece of a trail, from its last point */
+  lay(tr, x, y, z, t) {
+    const T = tr.T, k = this.n++, i = k % this.N, [p0, p1, d0, d1, q, c] = this.at.map(a => a.array), o = i * 4; let dx = x - tr.x, dy = y - tr.y, dz = z - tr.z; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+    let mx = dx, my = dy, mz = dz; if (tr.k >= 0 && k - tr.k < this.N) { const j = (tr.k % this.N) * 4; mx += d1[j]; my += d1[j + 1]; mz += d1[j + 2]; d1[j] = mx; d1[j + 1] = my; d1[j + 2] = mz; this.touch(j / 4); } // round the joint: both pieces share the direction between them
+    const life = T.life * tr.q; p0[o] = tr.x; p0[o + 1] = tr.y; p0[o + 2] = tr.z; p0[o + 3] = tr.t; d0[o] = mx; d0[o + 1] = my; d0[o + 2] = mz; d0[o + 3] = tr.v;
+    q[o] = life; q[o + 1] = T.w0; q[o + 2] = T.w1; q[o + 3] = T.add ? 0 : .8; c[o] = T.c[0]; c[o + 1] = T.c[1]; c[o + 2] = T.c[2]; c[o + 3] = T.a; tr.k = k; this.tip(tr, x, y, z, t); this.end = Math.max(this.end, t + T.life);
   }
-  update(t) {
-    const T = this.T; while (this.pts.length && t - this.pts[0].t > T.life) this.pts.shift();
-    const n = this.pts.length, pos = this.mesh.geometry.attributes.position, col = this.mesh.geometry.attributes.color, uv = this.mesh.geometry.attributes.uv;
-    if (n < 2) { this.mesh.visible = false; return; } this.mesh.visible = true;
-    const cp = camera.position, tan = _tv1, side = _tv2, view = _tv3;
-    for (let i = 0; i < this.N; i++) {
-      const k = Math.min(i, n - 1), P = this.pts[k], a = this.pts[Math.max(0, k - 1)].p, b = this.pts[Math.min(n - 1, k + 1)].p;
-      tan.subVectors(b, a); if (tan.lengthSq() < 1e-8) tan.set(0, 0, 1); tan.normalize(); view.subVectors(cp, P.p).normalize(); side.crossVectors(tan, view); if (side.lengthSq() < 1e-8) side.set(1, 0, 0); side.normalize();
-      const age = clamp((t - P.t) / T.life, 0, 1), head = k === n - 1 ? 0 : 1, w = lerp(T.w0, T.w1, Math.sqrt(age)) * P.s * (k >= n - 2 ? .5 : 1);
-      const al = T.a * (1 - age) * (1 - age) * head * (i < n ? 1 : 0) * Math.min(1, k / 2);
-      for (const s of [0, 1]) { const j = i * 2 + s, sg = s ? 1 : -1; pos.setXYZ(j, P.p.x + side.x * w * sg, P.p.y + side.y * w * sg + (T.add ? 0 : age * .8), P.p.z + side.z * w * sg); col.setXYZ(j, T.c[0], T.c[1], T.c[2]); col.setW(j, al); uv.setXY(j, s, P.v / 6); }
-    }
-    pos.needsUpdate = col.needsUpdate = uv.needsUpdate = true;
+  /* the piece behind the rocket stretches to keep up with it */
+  tip(tr, x, y, z, t) {
+    if (tr.k < 0 || this.n - tr.k > this.N) return; const i = tr.k % this.N, o = i * 4, p1 = this.at[1].array, d1 = this.at[3].array, dx = x - tr.x, dy = y - tr.y, dz = z - tr.z, l = Math.hypot(dx, dy, dz);
+    p1[o] = x; p1[o + 1] = y; p1[o + 2] = z; p1[o + 3] = t; if (l > 1e-4) { d1[o] = dx / l; d1[o + 1] = dy / l; d1[o + 2] = dz / l; } d1[o + 3] = tr.v + l; this.touch(i);
+  }
+  frame(t) {
+    this.mat.uniforms.uT.value = t; if (!this.n) return; if (t > this.end) { this.mesh.visible = false; this.n = 0; this.g.instanceCount = 0; this.lo = 1e9; this.hi = -1; this.run = (this.run | 0) + 1; return; }
+    this.mesh.visible = true; this.g.instanceCount = Math.min(this.n, this.N); if (this.hi < 0) return;
+    for (const a of this.at) { a.updateRange.offset = this.lo * 4; a.updateRange.count = (this.hi - this.lo + 1) * 4; a.needsUpdate = true; } this.lo = 1e9; this.hi = -1;
   }
 }
-var _tv1 = new THREE.Vector3(), _tv2 = new THREE.Vector3(), _tv3 = new THREE.Vector3();
+var TRS = [new TrailSys(MOBILE ? 3000 : 6000, false), new TrailSys(MOBILE ? 1200 : 2400, true)], TR_Q = 1, TR_N = 0;
+function trailNew(type) { const T = TRAIL_T[type]; return { T, sys: TRS[T.add ? 1 : 0], x: 0, y: 0, z: 0, t: -1, v: R() * 6, k: -1, q: TR_Q, run: -1 }; }
+function trailPush(tr, p, t) {
+  if (tr.t < 0 || tr.run !== (tr.sys.run | 0)) { tr.run = tr.sys.run | 0; tr.x = p.x; tr.y = p.y; tr.z = p.z; tr.t = t; tr.k = -1; tr.open = false; return; }
+  const d = Math.hypot(p.x - tr.x, p.y - tr.y, p.z - tr.z);
+  if (!tr.open) { if (d < .05) return; tr.q = TR_Q; tr.sys.lay(tr, p.x, p.y, p.z, t); tr.open = true; } else tr.sys.tip(tr, p.x, p.y, p.z, t);
+  if (d >= tr.T.step * (2 - TR_Q)) { tr.v += d; tr.x = p.x; tr.y = p.y; tr.z = p.z; tr.t = t; tr.open = false; }
+}
+/* loose puffs a projectile sheds on the way: so many a second, thinned out as the sky fills */
+function pjShed(dt, rate) { return R() < dt * rate * TR_Q * TR_Q * (SET.fx || 1); }
 // which trails a projectile gets
 function pjTrails(p) {
   if (p.trs) return p.trs;
   const k = p.k, m = p.m; p.trs = [];
   if (p.lite) return p.trs;
-  if (k === 'rocket' || (k === 'shell' && p.orient)) { p.trs.push(new Trail('smoke', p), new Trail('hot', p)); }
-  else if (k === 'kcb') { p.trs.push(new Trail('tracer', p), new Trail('wake', p)); }
-  else if ((k === 'shell' || k === 'cshell' || k === 'gshell') && !p.spin) { p.trs.push(new Trail('wake', p)); if (p.kc) p.trs.push(new Trail('hot', p)); }
+  if (k === 'rocket' || (k === 'shell' && p.orient)) { p.trs.push(trailNew('smoke'), trailNew('hot')); }
+  else if (k === 'kcb') { p.trs.push(trailNew('tracer'), trailNew('wake')); }
+  else if ((k === 'shell' || k === 'cshell' || k === 'gshell') && !p.spin) { p.trs.push(trailNew('wake')); if (p.kc) p.trs.push(trailNew('hot')); }
   return p.trs;
 }
 // called every frame from updateProj with game time
 function updateTrails(dt) {
-  if (!TRAILS || !TRAIL_T) return;
-  const t = GAME.time || 0;
+  if (!TRS || !TRAIL_T) return;
+  const t = GAME.time || 0; TR_N = 0; for (const p of PROJ) if (!p.lite) TR_N++;
+  TR_Q = clamp(1.25 - TR_N / 60, .4, 1) * (POTATO ? .5 : 1); /* full trails up to 15 in the air, thinning to two fifths by 50 */
   for (const p of PROJ) {
     if (!p.m || !p.m.visible || p.k === 'torp' || p.k === 'sub' || p.k === 'jet' || p.k === 'ajet' || p.k === 'chop') continue;
-    for (const tr of pjTrails(p)) tr.push(p.m.position, t);
+    for (const tr of pjTrails(p)) trailPush(tr, p.m.position, t);
     const fl = p.m.userData && p.m.userData.flame; if (fl) for (const f of fl) { const s = .75 + R() * .5; f.scale.set(1 + R() * .3, 1 + R() * .3, s); }
   }
-  for (let i = TRAILS.length - 1; i >= 0; i--) {
-    const tr = TRAILS[i]; if (!tr.dead && !PROJ.includes(tr.owner)) tr.dead = true;
-    tr.update(t);
-    if (tr.dead && tr.pts.length < 2) { scene.remove(tr.mesh); tr.mesh.geometry.dispose(); tr.mat.dispose(); TRAILS.splice(i, 1); }
-  }
+  for (const S of TRS) S.frame(t);
 }
 // point a projectile model along its flight
 var _pjPrev = new THREE.Vector3();
@@ -153,3 +179,4 @@ function pjHitBoat(a, b, nose) {
   }
   return best;
 }
+Object.assign(window.REFORT, { PJ, PROJ, FX, FXA, renderer, updateTrails, TRS, THREE });

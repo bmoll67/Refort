@@ -400,7 +400,7 @@ function mergeByMaterial(root) {
 // ================= particles =================
 class PSys {
   constructor(max, blending) {
-    this.max = max; this.L = [];
+    this.max = max; this.L = []; this.F = [];
     const g = new THREE.BufferGeometry();
     this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4); this.siz = new Float32Array(max);
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -419,13 +419,13 @@ class PSys {
   add(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, drag = 0, grav = 0) {
     if (this.L.length >= this.max) return;
     if (POTATO && (this.sk = ((this.sk | 0) + 1) % 3)) return; /* potato quality: only every third particle is made */
-    this.L.push({ x, y, z, vx, vy, vz, t: 0, life, s0, s1, r, g, b, a, drag, grav });
+    const p = this.F.pop() || {}; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.t = 0; p.life = life; p.s0 = s0; p.s1 = s1; p.r = r; p.g = g; p.b = b; p.a = a; p.drag = drag; p.grav = grav; this.L.push(p); /* spent particles are used again, so a busy wave leaves no litter to clear up */
   }
   update(dt) {
     const L = this.L; let j = 0;
     { const U = this.mat.uniforms, fk = typeof WX !== 'undefined' && WX ? WX.fogK || 0 : 0; U.fk.value = Math.min(1, fk * 1.15); if (fk > 0 && typeof scene !== 'undefined' && scene.fog) { U.fn.value = scene.fog.near * .8; U.ff.value = scene.fog.far * .9; } }
     for (let i = 0; i < L.length; i++) {
-      const p = L[i]; p.t += dt; if (p.t >= p.life) continue;
+      const p = L[i]; p.t += dt; if (p.t >= p.life) { this.F.push(p); continue; }
       const f = Math.max(0, 1 - p.drag * dt);
       p.vx *= f; p.vy = p.vy * f - p.grav * dt; p.vz *= f;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
@@ -438,7 +438,8 @@ class PSys {
     }
     L.length = j;
     this.g.setDrawRange(0, j);
-    this.g.attributes.position.needsUpdate = this.g.attributes.c.needsUpdate = this.g.attributes.s.needsUpdate = true;
+    this.pts.visible = j > 0; if (!j) return;
+    for (const k of ['position', 'c', 's']) { const a = this.g.attributes[k]; a.updateRange.count = j * a.itemSize; a.needsUpdate = true; } /* only the live ones are sent to the graphics card */
   }
 }
 const FX = new PSys(MOBILE ? 2500 : 5000, THREE.NormalBlending);

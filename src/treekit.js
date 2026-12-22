@@ -8,6 +8,9 @@ function tkInit() {
   const e = TK.el = document.createElement('div'); e.id = 'tTools';
   e.innerHTML = '<input id="tkQ" type="search" placeholder="Search skills" autocomplete="off"><button id="tkNext" title="Jump to the next match">Next</button><button id="tkAff">Can afford</button><span class="cnt" id="tkCnt"></span>';
   host.appendChild(e);
+  /* on a phone the bar above wraps on to two or three lines, so the tools sit under however tall it is */
+  const bar = host.querySelector('.tbar'), put = () => { if (bar.offsetHeight) e.style.top = innerWidth <= 700 ? bar.offsetTop + bar.offsetHeight + 4 + 'px' : ''; };
+  if (window.ResizeObserver) new ResizeObserver(put).observe(bar); put();
   for (const x of [e]) for (const ev of ['pointerdown', 'wheel', 'click']) x.addEventListener(ev, v => v.stopPropagation());
   $('#tkQ').addEventListener('input', () => { TK.q = $('#tkQ').value.trim().toLowerCase(); TK.at = -1; tkMark(); });
   $('#tkQ').addEventListener('keydown', v => { v.stopPropagation(); if (v.key === 'Enter') tkNext(); });
@@ -17,10 +20,10 @@ function tkInit() {
 /* which nodes match: the search words in the name, the description or the short label; and, with the filter on, only what can be bought right now */
 function tkMark() {
   if (!TK.el) return; const svg = $('#tsvg'), on = !!(TK.q || TK.afford); TK.hits = [];
-  if (on) for (const n of NODES) { if (TK.q && !((n.name + ' ' + n.txt + ' ' + (n.lbl || '') + ' ' + BR[n.br].n).toLowerCase().includes(TK.q))) continue; if (TK.afford && nodeState(n) !== 'buy') continue; TK.hits.push(n); }
+  let hid = 0; if (on) for (const n of NODES) { const v = typeof t6Vis !== 'function' || t6Vis(n); if (TK.q && !((n.name + ' ' + n.txt + ' ' + (n.lbl || '') + ' ' + BR[n.br].n).toLowerCase().includes(TK.q))) continue; if (TK.afford && nodeState(n) !== 'buy') continue; if (!v) { hid++; continue; } TK.hits.push(n); }
   const set = new Set(TK.hits.map(n => n.id)); svg.classList.toggle('flt', on);
   svg.querySelectorAll('.nd').forEach(g => g.classList.toggle('hit', on && set.has(g.dataset.id)));
-  $('#tkAff').classList.toggle('on', TK.afford); $('#tkCnt').textContent = on ? (TK.hits.length ? `${TK.at >= 0 ? TK.at + 1 + ' of ' : ''}${TK.hits.length} match${TK.hits.length === 1 ? '' : 'es'}` : 'No matches') : '';
+  $('#tkAff').classList.toggle('on', TK.afford); $('#tkCnt').textContent = on ? (TK.hits.length ? `${TK.at >= 0 ? TK.at + 1 + ' of ' : ''}${TK.hits.length} match${TK.hits.length === 1 ? '' : 'es'}` : hid ? 'Not revealed yet' : 'No matches') + (hid && TK.hits.length ? ` · ${hid} more hidden` : '') : '';
 }
-function tkNext() { if (!TK.hits.length) return; TK.at = (TK.at + 1) % TK.hits.length; const n = TK.hits[TK.at]; TV.s = Math.max(TV.s, .55); TV.x = -n.p[0] * TV.s; TV.y = -n.p[1] * TV.s + 40; TV.sel = n.id; applyTV(); refreshTree(); }
+function tkNext() { if (!TK.hits.length) return; TK.at = (TK.at + 1) % TK.hits.length; const n = TK.hits[TK.at]; TV.s = Math.max(TV.s, .55); { const p = typeof t6On === 'function' && t6On() && n.t6 || n.p; TV.x = -p[0] * TV.s; TV.y = -p[1] * TV.s + 40; } TV.sel = n.id; applyTV(); refreshTree(); }
 Object.assign(window.REFORT, { TK, tkMark, tkNext });
