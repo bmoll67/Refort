@@ -17,6 +17,7 @@ function flatAt(x, z) {
   return Math.max(a, b);
 }
 function waveH(x, z, t) {
+  if (typeof S6 !== 'undefined' && S6 && S6.on) return s6Height(x, z); // Update 6: the rolling sea has its own height
   return .3 * Math.sin(x * .06 + t * 1.05) + .24 * Math.sin(z * .085 - t * 1.3 + x * .02) + .1 * Math.sin((x + z) * .21 + t * 2.1);
 }
 
@@ -126,6 +127,7 @@ for (const [NX, X0, X1] of [[160, -260, 260], [180, 258, 1000]]) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, std({ map: TX.shingle, vertexColors: true, roughness: 1 }));
+  (WM.beach || (WM.beach = [])).push(m);
   m.receiveShadow = true; scene.add(m);
 }
 // fallen chalk boulders
@@ -294,7 +296,8 @@ function gullFlap(u, ph, amp) { gullPose(u, .16 + Math.sin(ph) * amp, -.26 + Mat
   }
 }
 function updateWorld(t, dt) {
-  if (!POTATO || (POTATO_F++ % 3) === 0) SEA.update(t); /* potato quality: the sea surface is reshaped on every third frame */
+  const s6 = typeof s6Update === 'function' && s6Update(t, dt); // Update 6: drawn on the graphics card, so the old mesh is left alone
+  if (s6 ? (typeof UW !== 'undefined' && UW && UW.on) : (!POTATO || (POTATO_F++ % 3) === 0)) SEA.update(t); /* potato quality: the sea surface is reshaped on every third frame */
   for (const c of CLOUDS) { c.position.x += dt * 2; if (c.position.x > 600) c.position.x = -600; }
   for (const g of GULLS) {
     const u = g.userData; if (!g.visible) continue; /* thinned out in potato quality */
@@ -310,7 +313,7 @@ function updateWorld(t, dt) {
     gullFlap(u, t * 10 + u.ph, .5 * clamp(.45 + Math.sin(t * .5 + u.ph * 3) * 1.3, 0, 1)); /* a few beats, then a glide */
   }
   // surf foam along the beach
-  if (R() < .9) {
+  if (!s6 && R() < .9) {
     const x = rr(-90, 70), z = landZ(x) - rr(-.5, 1.5);
     FX.add(x, waveH(x, z, t) + .2, z, 0, .3, rr(-.2, .4), rr(1.2, 2.4), rr(1.4, 2.4), rr(2.5, 4.5), .95, .97, .97, .55, .5, 0);
   }

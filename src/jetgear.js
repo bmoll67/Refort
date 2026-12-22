@@ -384,6 +384,7 @@ let JG_FRANCE = null, JG_FARSEA = null;
 function jgFarSea(on) {
   if (!JG_FRANCE) scene.traverse(o => { if (!JG_FRANCE && o.isMesh && o.geometry && o.geometry.type === 'ShapeGeometry' && o.material && o.material.isMeshBasicMaterial && o.position.z > 600) JG_FRANCE = o; });
   if (!JG_FARSEA) { const g = new THREE.PlaneGeometry(4000, 1400, 1, 1); g.rotateX(-Math.PI / 2); JG_FARSEA = new THREE.Mesh(g, std({ color: 0x1d4f63, roughness: .3, metalness: .05 })); JG_FARSEA.position.set(0, -.25, 650 + 700); JG_FARSEA.userData.jgSea = true; scene.add(JG_FARSEA); }
+  JG_FARSEA.position.y = typeof S6 !== 'undefined' && S6 && S6.on ? -2.2 : -.25;
   JG_FARSEA.visible = on; if (JG_FRANCE) { if (JG_FRANCE.userData.z0 == null) { JG_FRANCE.userData.z0 = JG_FRANCE.position.z; JG_FRANCE.userData.s0 = JG_FRANCE.scale.clone(); } JG_FRANCE.position.z = on ? Math.max(1500, JG_FRANCE.userData.z0) : JG_FRANCE.userData.z0; JG_FRANCE.scale.copy(JG_FRANCE.userData.s0); }
 }
 let JG_SKY = null;
@@ -455,7 +456,7 @@ function jgHeights() {
   /* leave out anything that moves or isn't solid: boats, birds, effects, other aircraft, the sky, clouds, glass and flags */
   const moving = new Set(); for (const b of boats) if (b.g) moving.add(b.g);
   for (const q of GULLS) moving.add(q); for (const q of SUPS) moving.add(q.m); for (const q of PROJ) moving.add(q.m); if (JF.m) moving.add(JF.m);
-  const hid = [];
+  const hid = [], s6v = SEA.m.visible; SEA.m.visible = true; // the sea counts as ground, whichever one is showing
   scene.traverse(o => { if (!o.visible) return;
     let skip = moving.has(o) || o.isPoints || o.isLine || o.isSprite || o.userData.jgSea;
     if (!skip && o.isMesh) { const mt = o.material; if (!mt || mt.transparent || mt.wireframe || mt.isShaderMaterial || mt.isMeshBasicMaterial) skip = true; }
@@ -464,7 +465,7 @@ function jgHeights() {
   renderer.shadowMap.autoUpdate = false; scene.overrideMaterial = JG_HM_MAT; scene.fog = null; scene.background = null;
   renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
   renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); renderer.shadowMap.autoUpdate = sh; scene.overrideMaterial = ov; scene.fog = fog; scene.background = bg;
-  for (const o of hid) o.visible = true;
+  for (const o of hid) o.visible = true; SEA.m.visible = s6v;
   const px = new Uint8Array(n * n * 4); renderer.readRenderTargetPixels(rt, 0, 0, n, n, px); rt.dispose();
   const H = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) H[i] = px[i * 4 + 2] ? JG_HM_Y0 + (px[i * 4] * 256 + px[i * 4 + 1]) / 65535 * JG_HM_RANGE : -50;

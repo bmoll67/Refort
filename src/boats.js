@@ -507,6 +507,10 @@ class Boat {
       const plane = clamp(Math.hypot(this.vx, this.vz) / 12, 0, 1);
       this.g.position.set(this.x, this.y, this.z);
       this.g.rotation.set(-(.05 + plane * .1) - (hf - h) * .25, this.yaw, Math.sin(t * 1.3 + this.ph) * .05 - d * .3, 'YXZ');
+      if (typeof S6 !== 'undefined' && S6 && S6.on) { // Update 6: the hull rides the swell under its whole length, and throws spray when the bow drops into a wave
+        const r = s6Ride(this, this.x, this.z, this.yaw, T.len * BOAT_S, T.beam * BOAT_S, t, dt), sinkIn = this.y - (h * .85 + .05); this.y = r.y + .05 + sinkIn; this.g.position.y = this.y; this.g.rotation.x = -(.04 + plane * .08) - r.p * .9; this.g.rotation.z = r.r + Math.sin(t * 1.3 + this.ph) * .02 - d * .3;
+        if (plane > .25 && r.up > 1.5 && t > (this.s6sp || 0)) { this.s6sp = t + rr(.7, 1.5); const a = Math.sin(this.yaw), c = Math.cos(this.yaw), l = T.len * BOAT_S * .46, w = T.beam * BOAT_S * .45; for (const k of [-1, 1]) for (let i = 0; i < 5; i++) FX.add(this.x + a * l + c * k * w * R(), this.y + .4, this.z + c * l - a * k * w * R(), c * k * rr(1, 4) + a * 2, rr(1.5, 4), -a * k * rr(1, 4) + c * 2, rr(.5, .9), .3, rr(.9, 1.7), .96, .98, 1, .65, .6, 9); }
+      }
       if (this.mael && typeof maelPose === 'function') maelPose(this, t);
       if (this.krak && typeof krakPose === 'function') krakPose(this, t); // V4: in the Kraken's grip
       // wake & spray
@@ -537,7 +541,7 @@ class Boat {
       if (R() < dt * 25) FX.add(this.x + rr(-2, 2), .3, this.z + rr(-2, 2), 0, rr(.5, 2), 0, rr(.6, 1.2), .3, .8, .9, .95, 1, .8, 0, 0);
       if (this.t > (this.T.ship ? 6 : 3.5)) this.remove();
     } else if (this.state === 'land') {
-      this.g.position.y = lerp(this.g.position.y, .3, dt * 2);
+      this.g.position.y = lerp(this.g.position.y, typeof S6 !== 'undefined' && S6 && S6.on && this.t <= 1.6 ? Math.max(waveH(this.x, this.z, GAME.time), -.2) + .25 : .3, dt * 2);
       this.g.rotation.x = lerp(this.g.rotation.x, -.12, dt * 2);
       this.bar.visible = false;
       if (this.t > 1.6) this.g.position.y -= dt * 1.8;

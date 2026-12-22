@@ -227,7 +227,8 @@ function crewShipTick(c, dt, t) {
   P.x += Math.sin(c.hy) * c.spd * dt; P.z += Math.cos(c.hy) * c.spd * dt;
   const wy = typeof waveH === 'function' ? waveH(P.x, P.z, t) : 0; P.y = wy * .35 + (H.planing ? clamp(c.spd / H.top, 0, 1) * .25 : 0);
   c.roll += (rate * .5 - c.roll) * Math.min(1, dt * 2);
-  s.rotation.set(Math.sin(t * .9 + 1) * .012 - (H.planing ? clamp(c.spd / H.top, 0, 1) * .05 : 0), c.hy, c.roll + Math.sin(t * .7) * .018);
+  const s6 = typeof S6 !== 'undefined' && S6 && S6.on ? s6Ride(c, P.x, P.z, c.hy, H.L, H.B, t, dt) : null; if (s6) P.y += s6.y - wy * .35;
+  s.rotation.set((s6 ? -s6.p : 0) + Math.sin(t * .9 + 1) * .012 - (H.planing ? clamp(c.spd / H.top, 0, 1) * .05 : 0), c.hy, c.roll + Math.sin(t * .7) * .018);
   if (s.userData.nv.radars) for (const r of s.userData.nv.radars) r.rotation.y += dt * 1.6;
   /* wake: foam at the stern and a little at the bow */
   const k = clamp(c.spd / H.top, 0, 1), fx = Math.sin(c.hy), fz = Math.cos(c.hy);

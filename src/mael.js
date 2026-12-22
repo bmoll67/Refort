@@ -10,11 +10,12 @@ function maelMaterial() {
   const U = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     uT: { value: 0 }, uR: { value: 16 }, uD: { value: 6 }, uK: { value: 0 }, uC: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(.45, .8, -.3).normalize() }, uSpin: { value: 1 }, uSea: { value: new THREE.Color(0x1d5566) },
   }]);
+  const s6 = typeof S6 !== 'undefined' && S6 && S6.on; if (s6) { U.uAmp = S6.U.uAmp; U.uPh = S6.U.uPh; U.uE = { value: new THREE.Vector3(0, 0, 1) }; } // Update 6: the rim has to meet the rolling sea
   return new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide, extensions: { derivatives: true },
     vertexShader: `uniform float uT,uR,uD,uK;uniform vec2 uC;varying vec3 vW;varying vec2 vL;
       #include <fog_pars_vertex>
-      ${MAEL_GLSL_WAVE}
+      ${s6 ? S6_GLSL + 'uniform vec3 uE;float waveH(vec2 p,float t){return s6h(p,vec4(p.y-uE.x-uE.y*(p.x-uC.x)-5.743,uE.z,0.,1.));}' : MAEL_GLSL_WAVE}
       void main(){vec2 l=position.xz;float r=length(l),q=clamp(r/uR,0.,1.);vec2 w=uC+l;
         float s=smoothstep(.45,1.,q);
         float y=waveH(w,uT)*s-uD*uK*pow(1.-q,2.2)+.35*uK*sin(3.14159*clamp((r/uR-.72)/.34,0.,1.));
@@ -57,7 +58,7 @@ function maelMaterial() {
         /* a hint of churned spray mist hanging over the eye */
         col=mix(col,vec3(.55,.66,.7),smoothstep(.16,0.,q)*.25);
         col=mix(uSea*(.85+.55*dif)+vec3(1.,.97,.9)*sp*.5,col,uK*smoothstep(1.05,.9,q)+(1.-smoothstep(1.05,.9,q))*foam*uK);
-        float al=q<.97?1.:smoothstep(1.06,.97,q);
+        float al=${s6 ? 'smoothstep(1.05,.86,q)' : 'q<.97?1.:smoothstep(1.06,.97,q)'};
         gl_FragColor=vec4(col,al);
         #include <fog_fragment>
       }`,
@@ -86,7 +87,7 @@ ARS_SUP.mael = (x, z) => {
   z = Math.max(z, landZ(x) + R0 + 6);
   const geo = maelGeo(); geo.scale(R0 * 1.06, 1, R0 * 1.06); // local coords in metres; the shader adds the centre back for the waves
   const mesh = new THREE.Mesh(geo, maelMaterial()); mesh.position.set(x, 0, z); mesh.renderOrder = 2; mesh.frustumCulled = false; scene.add(mesh);
-  const u = mesh.material.uniforms; u.uR.value = R0; u.uC.value.set(x, z);
+  const u = mesh.material.uniforms; u.uR.value = R0; u.uC.value.set(x, z); if (u.uE) u.uE.value.set(edgeZ0(x), (edgeZ0(x + 8) - edgeZ0(x - 8)) / 16, s6At(x, z).n);
   { /* match the sea's own colour round the hole */ const g = SEA.m.geometry, P = g.attributes.position, C = g.attributes.color; let bi = 0, bd = 1e9;
     for (let i = 0; i < P.count; i++) { const d = (P.getX(i) - x) ** 2 + (P.getZ(i) - z) ** 2; if (d < bd) { bd = d; bi = i; } } u.uSea.value.setRGB(C.getX(bi), C.getY(bi), C.getZ(bi)); }
   const M = { x, z, R: R0, D: Math.min(9, R0 * .38), k: 0, t: 0, dur: all ? 30 : Math.min(30, 8 + m.maelDur), cap: all ? 1e9 : 3 + m.maelHold, all, dmg: m.maelDmg > 0, held: new Set(), mesh, scan: 0, snd: 0 };

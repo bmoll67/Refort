@@ -632,7 +632,7 @@ function addRipples(x, z, s) {
   const m = new THREE.Mesh(flatGeo, rippleMat.clone()); m.renderOrder = 3; m.position.set(x, .2, z); scene.add(m);
   RIPPLES.push({ m, t: -.12, x, z, s, life: 3.4 + s * .28, w: .75 * Math.sqrt(s), sp: 5.5 * Math.sqrt(s) });
 }
-function addFoam(x, z, s) { const m = new THREE.Mesh(flatGeo, new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, depthWrite: false, opacity: .9 })); m.renderOrder = 2; m.rotation.y = R() * TAU; m.position.set(x, .2, z); scene.add(m); FOAM.push({ m, t: 0, x, z, s }); }
+function addFoam(x, z, s) { if (typeof S6 !== 'undefined' && S6 && S6.on && S6.wake) { s6Stamp(x, z, 6.5 * s, 1.1); s6Stamp(x + rr(-1, 1) * s, z + rr(-1, 1) * s, 9 * s, .45); return; } const m = new THREE.Mesh(flatGeo, new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, depthWrite: false, opacity: .9 })); m.renderOrder = 2; m.rotation.y = R() * TAU; m.position.set(x, .2, z); scene.add(m); FOAM.push({ m, t: 0, x, z, s }); }
 function updateRipples(dt) {
   const t = GAME.time;
   for (let i = RIPPLES.length - 1; i >= 0; i--) { const r = RIPPLES[i]; r.t += dt; if (r.t < 0) { r.m.visible = false; continue; } r.m.visible = true;
@@ -1068,6 +1068,7 @@ function updateGold(dt) {
   b.x += b.dir * b.speed * dt; b.z += Math.sin(t * .7) * dt * 4; b.vx = b.dir * b.speed; b.vz = 0;
   b.y = waveH(b.x, b.z, t) * .85 + .05;
   b.g.position.set(b.x, b.y, b.z); b.g.rotation.set(-.12, b.dir * Math.PI / 2, Math.sin(t * 3) * .05, 'YXZ');
+  if (typeof S6 !== 'undefined' && S6 && S6.on) { const r = s6Ride(b, b.x, b.z, b.dir * Math.PI / 2, b.T.len * BOAT_S, b.T.beam * BOAT_S, t, dt); b.y = r.y + .05; b.g.position.y = b.y; b.g.rotation.x = -.1 - r.p; b.g.rotation.z = r.r; }
   b.glow.material.opacity = .7 + Math.sin(t * 6) * .3;
   for (const p of b.props) p.rotation.z += dt * 50;
   if (R() < dt * 60) FX.add(b.x - b.dir * 6, b.y + .3, b.z + rr(-.6, .6), -b.dir * rr(2, 5), rr(.5, 1.5), rr(-1, 1), rr(1, 2), 1.5, 5, 1, .97, .85, .7, .8, 1);
