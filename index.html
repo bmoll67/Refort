@@ -6763,7 +6763,7 @@ function openTree(from) {
   GAME.state = 'tree'; TV.from = from; TV.swap = false; TV.sel = null; TV.hov = null; TV.mute = null; show('#tree');
   $('#tPlay').textContent = from === 'round' ? `Continue to wave ${RUN.wave + 1}` : from === 'rez' ? `Continue to the Quartermaster` : 'New run'; $('#tBack').textContent = from === 'round' ? 'Back to the report' : from === 'over' ? 'Back' : 'Menu';
   $('#tBack').classList.toggle('hide', from === 'rez');
-  const m = Math.min(innerWidth, innerHeight - 160); TV.s = clamp(m / 1500, .6, 1); TV.x = 0; TV.y = 0; if (typeof t6On === 'function' && t6On()) { T6.open = false; T6.auto = true; t6Init(); TV.s = t6Fit(); TV.y = t6Y(); }
+  const m = Math.min(innerWidth, innerHeight - 160); TV.s = clamp(m / 1500, .6, 1); TV.x = 0; TV.y = 0; if (typeof t6On === 'function' && t6On()) { T6.open = false; T6.auto = true; t6Init(); TV.s = t6Fit(); TV.x = t6X(TV.s); TV.y = t6Y(); }
   renderTree();
 }
 
@@ -11179,7 +11179,7 @@ for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if ($('#bug').c
 Object.assign(window.REFORT, { openBug, bugInfo });
 
 // leaderboard snapshot, written by tools/lb_pull.py from the published Google Sheet at build time
-var LB_DATA = {"at": "22 Dec 2026, 15:43", "rows": [{"name": "Jon Paul", "wave": 6967, "sunk": 953100000, "ver": "4.01"}, {"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
+var LB_DATA = {"at": "22 Dec 2026, 17:26", "rows": [{"name": "Jon Paul", "wave": 6967, "sunk": 953100000, "ver": "4.01"}, {"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
 
 // ================= leaderboard =================
 // The player's name is asked once on the first screen (optional), can be set later from the HUD reminder, and the
@@ -16183,16 +16183,27 @@ const t6Calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-re
    sets each one down as near the middle as it can go without touching another or getting ahead of the skill it follows. As the slice fills
    up, the layout opens out from there to the full-size tree, and is exactly the full tree once nothing is hidden */
 function t6Layout(bi) {
+  /* every slice starts at the same size, set by the slice that needs the most room for its first skills, so an untouched tree is an even circle */
+  if (!T6.R0) { T6.R0 = 1; let m = 0; for (let i = 0; i < NB; i++) m = Math.max(m, t6Pack(i, T6.all[i].filter(n => !n.req), 265)); T6.R0 = m + 88; }
   const all = T6.all[bi], V = all.filter(t6Vis), first = all.filter(n => !n.req).length, f = all.length > first ? (V.length - first) / (all.length - first) : 1;
   if (f >= 1) { for (const n of V) n.t6r = n.r0; return { V, R: TREE_RIM, f }; }
-  const w = Math.pow(f, 1.4), put = [], dep = n => n.req ? 1 + dep(NODE[n.req]) : 0, mid = -Math.PI / 2 + bi * TAU / NB; let rx = 0;
+  /* a slice with only a skill or two to start with sets them further out, in the middle of its share of the circle */
+  const w = Math.pow(f, 1.4), roots = all.filter(n => !n.req); let inner = clamp(T6.R0 * .56 - t6Pack(bi, roots, 265) * .5 + 132, 265, T6.R0 * .56);
+  while (inner > 265 && t6Pack(bi, roots, inner) + 88 > T6.R0) inner = Math.max(265, inner - 12);
+  t6Pack(bi, V, inner); let rx = 0;
+  for (const n of V) { n.t6r = lerp(n.t6c, n.r0, w); rx = Math.max(rx, n.t6r); }
+  /* past the starting circle, every unlock pushes the rim out a little, or as far as the new skill needs */
+  return { V, R: Math.min(TREE_RIM, Math.max(lerp(T6.R0, TREE_RIM, Math.pow(f, 1.25)), rx + 88)), f };
+}
+/* sets skills down as near the middle as they fit, and returns how far out the last one is */
+function t6Pack(bi, V, inner) {
+  const put = [], dep = n => n.req ? 1 + dep(NODE[n.req]) : 0; let far = 0;
   /* outer bearings first and from alternate sides, so a crowded row falls into a zigzag */
   const ord = V.slice().sort((a, b) => dep(a) - dep(b) || Math.abs(b.off) - Math.abs(a.off) || a.off - b.off);
-  for (const n of ord) { const q = n.req && NODE[n.req]; let r = q ? q.t6c + 104 : 285; const tw = n.xor && put.find(o => o.id === n.xor); if (tw) r = tw.t6c;
-    for (let g = 0; g < 80; g++) { let bad = 0; for (const o of put) { const D = o === tw ? 50 : 104, d2 = r * r + o.t6c * o.t6c - 2 * r * o.t6c * Math.cos(n.an - o.an); if (d2 < D * D - 1) { bad = 1; break; } } if (!bad) break; r += 9; }
-    n.t6c = Math.min(r, Math.max(n.r0, 285)); put.push(n); }
-  for (const n of V) { n.t6r = lerp(n.t6c, n.r0, w); rx = Math.max(rx, n.t6r); }
-  return { V, R: Math.min(TREE_RIM, Math.max(480, lerp(rx + 118, TREE_RIM, f * f * f))), f };
+  for (const n of ord) { const q = n.req && NODE[n.req]; let r = q ? q.t6c + 98 : inner; const tw = n.xor && put.find(o => o.id === n.xor); if (tw) r = tw.t6c;
+    for (let g = 0; g < 80; g++) { let bad = 0; for (const o of put) { const D = o === tw ? 50 : 97, d2 = r * r + o.t6c * o.t6c - 2 * r * o.t6c * Math.cos(n.an - o.an); if (d2 < D * D - 1) { bad = 1; break; } } if (!bad) break; r += 9; }
+    n.t6c = r; far = Math.max(far, n.t6c); put.push(n); }
+  return far;
 }
 function t6Wedge(bi, R) {
   const th = -Math.PI / 2 + bi * TAU / NB, a0 = th - Math.PI / NB, a1 = th + Math.PI / NB, r0 = 90, gw = 22, gi = Math.asin(gw / r0), go = Math.asin(gw / Math.max(R, r0 + 1)), P = (r, a) => `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`;
@@ -16260,12 +16271,13 @@ function t6Burst(n) { const c = n.cc || BR[n.br].c, now = performance.now(); if 
    far enough to show a new skill that would land off the edge of the screen */
 function t6Look(list) {
   const svg = $('#tsvg'), w = svg.clientWidth || innerWidth, h = svg.clientHeight || innerHeight, mx = Math.min(130, w * .2), top = 130, bot = 150; let X = TV.x, Y = TV.y, S = TV.s;
-  if (T6.auto) { X = 0; Y = t6Y(); S = t6Fit(); }
+  if (T6.auto) { S = t6Fit(); X = t6X(S); Y = t6Y(); }
   if (list.length < 6) for (const n of list) { const x = w / 2 + X + n.t6[0] * S, y = h / 2 + Y + n.t6[1] * S; if (x < mx) X += mx - x; if (x > w - mx) X += w - mx - x; if (y < top) Y += top - y; if (y > h - bot) Y += h - bot - y; }
   if (Math.abs(X - TV.x) + Math.abs(Y - TV.y) + Math.abs(S - TV.s) * 500 > 2) T6.cam = { a: [TV.x, TV.y, TV.s], b: [X, Y, S], t0: performance.now() + 90, dur: t6Calm() ? 1 : 800 };
 }
 /* the board sits a little below the middle, clear of the top bar. On a phone it sits in the gap between the bar and the panel */
-function t6Y() { if (innerWidth >= 700) return 22; const H = $('#tsvg').clientHeight || innerHeight, b = $('#tree .tbar'), i = $('#tinfo'); return ((b ? b.offsetHeight : 130) + 44 + (i && i.offsetHeight ? i.offsetTop : H - 170)) / 2 - H / 2; }
+function t6X(s) { const w = $('#tsvg').clientWidth || innerWidth; return w < 900 ? 0 : clamp(410 + (Math.max(...BR.map((_, bi) => t6Layout(bi).R)) + 45) * s - w / 2, 0, 130); } // and a little to the right, clear of the panel
+function t6Y() { if (innerWidth >= 700) return 36; const H = $('#tsvg').clientHeight || innerHeight, b = $('#tree .tbar'), i = $('#tinfo'); return ((b ? b.offsetHeight : 130) + 44 + (i && i.offsetHeight ? i.offsetTop : H - 170)) / 2 - H / 2; }
 /* the zoom the tree opens at: the whole board if it fits at a readable size */
 function t6Fit() { const svg = $('#tsvg'), w = svg.clientWidth || innerWidth, h = (svg.clientHeight || innerHeight) - 84, R = Math.max(...BR.map((_, bi) => t6Layout(bi).R)) + 62; return clamp(Math.min(w * 1.15, h) / (2 * R), .33, 1); }
 function t6Style() { if ($('#t6css')) return; const s = document.createElement('style'); s.id = 't6css'; s.textContent = '#tsvg .nd .t6m circle{stroke:none;filter:none;transition:opacity .3s}#tsvg .nd.own .t6m{display:none}#tsvg .t6t{transition:opacity .3s}#tsvg #t6l .ln.root{opacity:.3;stroke-width:3}#tsvg #tlb text{transition:none}'; document.head.appendChild(s); }

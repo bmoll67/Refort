@@ -2786,7 +2786,7 @@ function openTree(from) {
   GAME.state = 'tree'; TV.from = from; TV.swap = false; TV.sel = null; TV.hov = null; TV.mute = null; show('#tree');
   $('#tPlay').textContent = from === 'round' ? `Continue to wave ${RUN.wave + 1}` : from === 'rez' ? `Continue to the Quartermaster` : 'New run'; $('#tBack').textContent = from === 'round' ? 'Back to the report' : from === 'over' ? 'Back' : 'Menu';
   $('#tBack').classList.toggle('hide', from === 'rez');
-  const m = Math.min(innerWidth, innerHeight - 160); TV.s = clamp(m / 1500, .6, 1); TV.x = 0; TV.y = 0; if (typeof t6On === 'function' && t6On()) { T6.open = false; T6.auto = true; t6Init(); TV.s = t6Fit(); TV.y = t6Y(); }
+  const m = Math.min(innerWidth, innerHeight - 160); TV.s = clamp(m / 1500, .6, 1); TV.x = 0; TV.y = 0; if (typeof t6On === 'function' && t6On()) { T6.open = false; T6.auto = true; t6Init(); TV.s = t6Fit(); TV.x = t6X(TV.s); TV.y = t6Y(); }
   renderTree();
 }
 
