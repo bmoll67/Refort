@@ -16,9 +16,11 @@ function flatAt(x, z) {
   const b = Math.max(0, Math.min(1, 1 - (Math.hypot(x - CAS.x, z - CAS.z) - CAS.r) / 10));
   return Math.max(a, b);
 }
+var ICE = { on: false, m: null, k: 0, t: 0, T: 0, x: 0, z: 0 }; // Flash freeze (ice.js): k is how still the sea is, 1 when frozen
 function waveH(x, z, t) {
   if (typeof S6 !== 'undefined' && S6 && S6.on) return s6Height(x, z); // Update 6: the rolling sea has its own height
-  return .3 * Math.sin(x * .06 + t * 1.05) + .24 * Math.sin(z * .085 - t * 1.3 + x * .02) + .1 * Math.sin((x + z) * .21 + t * 2.1);
+  const still = ICE ? 1 - ICE.k : 1; if (still <= 0) return 0;
+  return still * (.3 * Math.sin(x * .06 + t * 1.05) + .24 * Math.sin(z * .085 - t * 1.3 + x * .02) + .1 * Math.sin((x + z) * .21 + t * 2.1));
 }
 
 /* handles on the big scenery meshes, so the seasons (V4) can re-colour them */

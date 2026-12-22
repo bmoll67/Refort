@@ -1,7 +1,7 @@
 /* ================= V4 (dev only until V4_LIVE): the Wonders =================
    Three turrets (Frost tower, Sun lance, Great ballista) and three call-ins (Flash freeze, Longbow volley, Sky lance), all unlocked in
    the Wonders slice of the skill tree, plus the small hooks the Elements slice needs (chilled hulls, the night watch). */
-var V4T = { make: {}, fire: {} }, V4K = { bolts: [], zones: [], vol: [], lance: [] };
+var V4T = { make: {}, fire: {} }, V4K = { bolts: [], vol: [], lance: [] };
 const v4m = () => (RUN && RUN.mod) || DEF;
 const isNight = () => typeof DAY !== 'undefined' && DAY && typeof seasonKey === 'function' && seasonKey() !== 'base' && DAY.k < .45;
 function v4Speed(b, dt) { let k = 1; if (b.frzT > 0) { b.frzT -= dt; k *= .02; } if (b.chillT > 0) { b.chillT -= dt * (v4m().rxChill ? .5 : 1); k *= Math.max(.25, .55 - (v4m().frostTSlow || 0)); } if (typeof condSpeed === 'function') k *= condSpeed(b, dt); return k; }
@@ -97,12 +97,7 @@ V4T.fire.ballista = (t, m, b, dmg, crit, T, range) => {
 };
 /* ---------- call-ins ---------- */
 if (typeof ARS_SUP !== 'undefined') {
-  ARS_SUP.frz = (x, z) => { const md = RUN.mod, T = 8 + (md.frostDur || 0), r = 38;
-    const tx = tex(256, 256, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(235,248,255,.95)'); gr.addColorStop(.8, 'rgba(190,228,246,.9)'); gr.addColorStop(1, 'rgba(190,228,246,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(120,170,200,.55)'; g.lineWidth = 1.2; for (let i = 0; i < 26; i++) { let px = w / 2 + rr(-30, 30), py = h / 2 + rr(-30, 30), a = R() * TAU; g.beginPath(); g.moveTo(px, py); for (let k = 0; k < 9; k++) { a += rr(-.7, .7); px += Math.cos(a) * rr(8, 18); py += Math.sin(a) * rr(8, 18); g.lineTo(px, py); } g.stroke(); } });
-    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshStandardMaterial({ map: tx, transparent: true, opacity: 0, roughness: .15, metalness: .1, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, .75, z); m.renderOrder = 2; scene.add(m);
-    V4K.zones.push({ m, x, z, r, t: 0, T }); bannerText('Flash freeze', `The sea is frozen solid for ${T} seconds`); try { AU.tone(2400, 300, .6, .14, 'triangle'); AU.noise(.8, 'highpass', 2500, .12, .7); } catch (_) { }
-    for (let i = 0; i < 60; i++) { const a = R() * TAU, d = Math.sqrt(R()) * r; FX.add(x + Math.cos(a) * d, 1, z + Math.sin(a) * d, 0, rr(1, 5), 0, rr(.6, 1.4), .4, 1.6, .9, .97, 1, .7, .6, 0); } };
+  ARS_SUP.frz = iceCast; // the whole sea, in ice.js
   ARS_SUP.bow = (x, z) => { const md = RUN.mod; V4K.vol.push({ x, z, r: 30, t: -.9, T: 3, dmg: 110 * (1 + (md.bowDmg || 0)) * md.supDmg, fire: !!md.bowFire, tick: 0 }); bannerText('Longbow volley', 'Nock. Draw. Loose!'); try { AU.noise(1.2, 'bandpass', 1800, .16, 1.2); } catch (_) { } };
   ARS_SUP.lance = (x, z) => { const md = RUN.mod, g = new THREE.Group();
     const c1 = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 260, 16, 1, true), glowMat(0xffffff, .9)), c2 = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.4, 260, 20, 1, true), glowMat(0xff9a4a, .35)), c3 = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 8, 260, 20, 1, true), glowMat(0xff5a2a, .12));
@@ -114,10 +109,7 @@ function v4KitTick(dt, t) {
   if (!V4K) return;
   for (let i = V4K.bolts.length - 1; i >= 0; i--) { const b = V4K.bolts[i]; b.t += dt; const u = Math.min(1, b.t / b.T), d = b.L * u; b.m.position.set(b.x0 + b.ux * d, lerp(b.y0, 1.2, u), b.z0 + b.uz * d);
     if (b.fire) FXA.add(b.m.position.x, b.m.position.y, b.m.position.z, 0, 1, 0, .3, .8, .1, 1, .6, .2, 1, 0, 0); if (u >= 1) { waterSplash(b.m.position.x, b.m.position.z, .8); scene.remove(b.m); V4K.bolts.splice(i, 1); } }
-  for (let i = V4K.zones.length - 1; i >= 0; i--) { const q = V4K.zones[i]; q.t += dt; const left = q.T - q.t; q.m.material.opacity = clamp(Math.min(q.t * 2.5, left * 1.5), 0, 1) * .92;
-    if (left > 0) for (const b of boats) if (!b.dead && (b.state === 'go' || b.state === 'retreat') && Math.hypot(b.x - q.x, b.z - q.z) < q.r + b.r * .4) { if (!(b.frzT > 0)) FX.add(b.x, 2, b.z, 0, 2, 0, .6, .8, 2, .9, .97, 1, .8, .5, 0); b.frzT = Math.min(left, .4) + .05; }
-    if (R() < dt * 10) { const a = R() * TAU, d = Math.sqrt(R()) * q.r; FXA.add(q.x + Math.cos(a) * d, 1.2, q.z + Math.sin(a) * d, 0, .4, 0, .5, .5, .1, .8, .95, 1, .8, 0, 0); }
-    if (left <= -.7) { scene.remove(q.m); q.m.material.map.dispose(); V4K.zones.splice(i, 1); try { AU.noise(.5, 'highpass', 1800, .12, .8); } catch (_) { } } }
+  iceTick(dt);
   for (let i = V4K.vol.length - 1; i >= 0; i--) { const v = V4K.vol[i]; v.t += dt;
     /* the flight comes over from the cliffs, then the arrows fall */
     const n = Math.round(46 * dt * 60 / 60 * SET.fx) + 1; for (let k = 0; k < n * 3; k++) { const a = R() * TAU, d = Math.sqrt(R()) * v.r, ax = v.x + Math.cos(a) * d, az = v.z + Math.sin(a) * d, h = rr(14, 46); FX.add(ax, h, az - h * .35, 0, -62, 22, h / 62, .22, .22, v.fire ? 1 : .42, v.fire ? .55 : .3, v.fire ? .15 : .16, 1, 0, 0); }
@@ -130,5 +122,5 @@ function v4KitTick(dt, t) {
       for (let k = 0; k < 3; k++) { const a = R() * TAU; FX.add(l.x + Math.cos(a) * rr(0, 7), .6, l.z + Math.sin(a) * rr(0, 7), Math.cos(a) * 3, rr(4, 11), Math.sin(a) * 3, rr(.6, 1.2), 1.2, 3.4, .96, .97, 1, .55, .8, 0); } FXA.add(l.x + rr(-3, 3), 1, l.z + rr(-3, 3), rr(-6, 6), rr(3, 12), rr(-6, 6), .5, 1.6, .2, 1, .7, .3, 1, 1, 8); CAM.shake = Math.max(CAM.shake, .12); }
     if (l.t >= l.T + .3) { scene.remove(l.g); V4K.lance.splice(i, 1); } }
 }
-function v4KitClear() { for (const b of V4K.bolts) scene.remove(b.m); for (const q of V4K.zones) scene.remove(q.m); for (const l of V4K.lance) scene.remove(l.g); V4K.bolts.length = V4K.zones.length = V4K.vol.length = V4K.lance.length = 0; }
+function v4KitClear() { for (const b of V4K.bolts) scene.remove(b.m); iceClear(); for (const l of V4K.lance) scene.remove(l.g); V4K.bolts.length = V4K.vol.length = V4K.lance.length = 0; }
 Object.assign(window.REFORT, { V4T, V4K, TT, SUP, v4KitClear });

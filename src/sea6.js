@@ -4,7 +4,7 @@
    GLSL (S6_GLSL, which shapes the mesh on the graphics card). Both read the same numbers in S6W, so a boat always sits on the
    water that is drawn. Phases run towards the shore: a crest is where the phase of the first wave passes a quarter turn. */
 const v6On = () => devSave() && lsGet('refort.v6sea') !== '0';
-var S6 = { on: false, m: null, amp: 1, size: 1, ph: new Float32Array(8), U: null, uWet: { value: 0 } };
+var S6 = { on: false, m: null, amp: 1, amp0: 1, size: 1, ph: new Float32Array(8), U: null, uWet: { value: 0 } };
 try { S6.size = +(lsGet('refort.v6size') || 1) || 1; } catch (e) { }
 /* [height, k across, k towards the shore, speed, fade from z, fade to z]: 46 m, 31 m, 17 m and 9.5 m long */
 const S6W = [[.74, .10, 46, 640, 1040], [.36, -.26, 31, 480, 900], [.20, .62, 17, 220, 460], [.11, -.82, 9.5, 90, 200]].map(([a, dir, len, f0, f1]) => { const k = TAU / len; return { a, kx: k * Math.sin(dir), kz: k * Math.cos(dir), k, w: Math.sqrt(9.81 * k) * .92, f0, f1 }; });
@@ -264,7 +264,7 @@ function s6Set(on) {
 }
 function s6Tide(t, dt) {
   const st = typeof WX !== 'undefined' && WX && WX.k ? ({ storm: .55, spout: .35, blizzard: .4, tailwind: .3, fog: -.35, frost: -.35 }[WX.k] || 0) * WX.a : 0, se = { summer: .85, winter: 1.12, autumn: 1.08 }[typeof SEASON !== 'undefined' && SEASON ? SEASON.k : ''] || 1;
-  const want = S6.size * se * (1 + st); S6.amp = dt ? S6.amp + (want - S6.amp) * Math.min(1, dt * .4) : want; S6.st = Math.max(0, st) * 1.6;
+  const want = S6.size * se * (1 + st); S6.amp0 = dt ? S6.amp0 + (want - S6.amp0) * Math.min(1, dt * .4) : want; S6.amp = S6.amp0 * (1 - ICE.k); S6.st = Math.max(0, st) * 1.6;
   for (let i = 0; i < 4; i++) S6.ph[i] = (S6W[i].w * t + i * 1.7) % TAU; S6.ph[4] = (t * .09) % TAU; S6.ph[5] = t * .13 % (TAU * 10); S6.ph[6] = t * .21 % (TAU * 10);
 }
 function s6Update(t, dt) {
