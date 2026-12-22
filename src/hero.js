@@ -61,7 +61,7 @@ function heroTick(dt) {
 addEventListener('keydown', e => { if (e.code !== 'KeyH' || e.repeat || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return; if (heroOf() && GAME.state === 'wave' && !(typeof JF !== 'undefined' && JF.on)) heroUse(); });
 function heroDev(sel, num, row) {
   return '<h3>V4 · Heroes and Wonders</h3>' + row('Hero', sel('v4hero', [['', 'None']].concat(Object.entries(HEROES).map(([k, H]) => [k, H.i + ' ' + H.n + ' · ' + H.a])), (RUN && RUN.hero) || '') + ' <button class="btn2" data-hero="charge" style="margin:2px">Recharge ability</button>')
-    + row('Call-ins', '<button class="btn2" data-hero="frz" style="margin:2px">Flash freeze</button><button class="btn2" data-hero="bow" style="margin:2px">Longbow volley</button><button class="btn2" data-hero="lance" style="margin:2px">Sky lance</button><button class="btn2" data-hero="grant" style="margin:2px">Give me all three this wave</button>')
+    + row('Call-ins', '<button class="btn2" data-hero="frz" style="margin:2px">Flash freeze</button><button class="btn2" data-hero="brk" style="margin:2px">Freeze with icebreaker</button><button class="btn2" data-hero="bow" style="margin:2px">Longbow volley</button><button class="btn2" data-hero="lance" style="margin:2px">Sky lance</button><button class="btn2" data-hero="grant" style="margin:2px">Give me all three this wave</button>')
     + row('Turrets', '<button class="btn2" data-hero="tur" style="margin:2px">Unlock Frost tower, Sun lance and Great ballista this run</button> <span class="note">Then pick them in the turret lists above or in the Quartermaster.</span>');
 }
 function heroDevWire(e) {
@@ -71,6 +71,6 @@ function heroDevWire(e) {
     if (k === 'tur') { RUN.mod.frostTU = RUN.mod.laserTU = RUN.mod.ballTU = 1; bannerText('Wonders unlocked', 'Frost tower, Sun lance and Great ballista'); devPanel(); return; }
     if (GAME.state === 'paused' && typeof togglePause === 'function') togglePause(); if (GAME.state !== 'wave') { bannerText('Start a wave first', ''); return; }
     if (k === 'grant') { RUN.mod.supFrostU = RUN.mod.supBowU = RUN.mod.supLanceU = 1; RUN.supLeft = RUN.supLeft || {}; for (const q of ['frz', 'bow', 'lance']) RUN.supLeft[q] = 3; renderSupBar(); return; }
-    let x = 0, z = 100, n = 0; for (const o of boats) if (!o.dead && o.state === 'go' && o.z < 200) { x += o.x; z += o.z; n++; } if (n) { x /= n; z = (z - 100) / n; } ARS_SUP[k](x, k === 'lance' ? z - 40 : z); });
+    let x = 0, z = 100, n = 0; for (const o of boats) if (!o.dead && o.state === 'go' && o.z < 200) { x += o.x; z += o.z; n++; } if (n) { x /= n; z = (z - 100) / n; } if (k === 'brk') { brkClear(); iceCast(x, z, true); return; } ARS_SUP[k](x, k === 'lance' ? z - 40 : z); });
 }
 Object.assign(window.REFORT, { HERO, HEROES, heroUse, heroApply, heroArms });

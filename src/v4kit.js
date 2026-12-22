@@ -109,7 +109,7 @@ function v4KitTick(dt, t) {
   if (!V4K) return;
   for (let i = V4K.bolts.length - 1; i >= 0; i--) { const b = V4K.bolts[i]; b.t += dt; const u = Math.min(1, b.t / b.T), d = b.L * u; b.m.position.set(b.x0 + b.ux * d, lerp(b.y0, 1.2, u), b.z0 + b.uz * d);
     if (b.fire) FXA.add(b.m.position.x, b.m.position.y, b.m.position.z, 0, 1, 0, .3, .8, .1, 1, .6, .2, 1, 0, 0); if (u >= 1) { waterSplash(b.m.position.x, b.m.position.z, .8); scene.remove(b.m); V4K.bolts.splice(i, 1); } }
-  iceTick(dt);
+  iceTick(dt); brkTick(dt);
   for (let i = V4K.vol.length - 1; i >= 0; i--) { const v = V4K.vol[i]; v.t += dt;
     /* the flight comes over from the cliffs, then the arrows fall */
     const n = Math.round(46 * dt * 60 / 60 * SET.fx) + 1; for (let k = 0; k < n * 3; k++) { const a = R() * TAU, d = Math.sqrt(R()) * v.r, ax = v.x + Math.cos(a) * d, az = v.z + Math.sin(a) * d, h = rr(14, 46); FX.add(ax, h, az - h * .35, 0, -62, 22, h / 62, .22, .22, v.fire ? 1 : .42, v.fire ? .55 : .3, v.fire ? .15 : .16, 1, 0, 0); }

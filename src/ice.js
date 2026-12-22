@@ -45,10 +45,11 @@ function iceBuild() {
       .replace('#include <emissivemap_fragment>', '{float fr=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),4.);totalEmissiveRadiance+=uSkyM*fr*.38*(1.-iSnow);}'); };
   const M = ICE.m = new THREE.Mesh(g, m); M.position.y = ICE_Y; M.frustumCulled = false; M.receiveShadow = true; M.renderOrder = -3; M.visible = false; scene.add(M);
 }
-function iceCast(x, z) {
+function iceCast(x, z, brk) {
   const T = 8 + (RUN.mod.frostDur || 0); iceBuild();
   if (ICE.on && ICE.t < ICE.T) ICE.T += T; // a second freeze on top of the first holds the sea for longer
   else Object.assign(ICE, { on: true, run: RUN, x, z, t: 0, T: T + 1.5, heard: 0 }); /* it takes about a second and a half to reach the far boats */
+  if (brk !== false && (brk === true || R() < BRK_CHANCE)) brkStart();
   bannerText('Flash freeze', `The whole sea is frozen solid for ${T} seconds`); try { AU.tone(2400, 300, .9, .14, 'triangle'); AU.noise(1.6, 'highpass', 2500, .13, .7); } catch (_) { }
   for (let i = 0; i < 60; i++) { const a = R() * TAU, d = Math.sqrt(R()) * 30; FX.add(x + Math.cos(a) * d, 1, z + Math.sin(a) * d, 0, rr(1, 5), 0, rr(.6, 1.4), .4, 1.6, .9, .97, 1, .7, .6, 0); }
 }
