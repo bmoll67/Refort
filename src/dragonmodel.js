@@ -447,7 +447,7 @@ function drgHang(P, J, G, mat, q, mc, fp) {
     const grid = (o, a) => { for (let i = 0; i < a; i++) for (let j = 0; j < NV; j++) { const p = o + i * (NV + 1) + j, b = p + 1, e = p + NV + 1, f = e + 1; if (s === 'L') ix.push(p, b, e, b, f, e); else ix.push(p, e, b, b, e, f); } }; grid(0, NU); grid((NU + 1) * (NV + 1), EU);
     for (const [a, v, z] of [['position', new Float32Array(n * 3), 3], ['normal', new Float32Array(n * 3), 3], ['color', c, 3], ['uv', uv, 2], ['aD', d, 3]]) g.setAttribute(a, new THREE.BufferAttribute(v, z)); g.setIndex(ix); g.attributes.position.usage = g.attributes.normal.usage = THREE.DynamicDrawUsage;
     const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; out.push(m); }
-  const T = new Float32Array(NU * NV + NU + NV + 1); for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) T[i * (NV + 1) + j] = i / NU * (1 - jag(j / NV));
+  const T = new Float32Array(NU * NV + NU + NV + 1); for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) T[i * (NV + 1) + j] = clamp(i / NU * (1 - jag(j / NV)), 0, 1);
   return { m: out, NU, NV, EU, T, w };
 }
 /* the point where a ray from the spine comes out through the hide, so horns and spines are rooted in it */

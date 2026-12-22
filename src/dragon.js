@@ -11,7 +11,7 @@ var DRG = { D: null, st: '', gen: null, genSt: '', mode: 'perch', p: new THREE.V
 function dragSave() { return save.dragon || (save.dragon = { st: 'none', fed: 0, food: 0, name: '', seed: 0, miss: 0, round: 0, fedR: -1, sunk: 0 }); }
 const dragHome = () => { const st = dragSave().st, b = st === 'adult' ? 3.4 : st === 'teen' ? 3 : 4.2; return { x: DRG_X - DRG_FX * b, y: CLIFF + (st === 'baby' ? .38 : 0), z: edgeZ(DRG_X) - DRG_FZ * b, yaw: st === 'adult' ? 1.0 : .9 }; };
 function dragScale(o) { const f = clamp(o.food / (DRG_FOOD[o.st] || 1), 0, 1); return o.st === 'baby' ? lerp(.8, 1.15, f) : o.st === 'teen' ? lerp(1.15, 1.5, f) : 1.75; }
-const dragQ = () => typeof POTATO !== 'undefined' && POTATO ? 2.3 : MOBILE ? 1.6 : 1;
+const dragQ = () => typeof POTATO !== 'undefined' && POTATO ? 2.9 : MOBILE ? 2 : 1;
 const dragName = () => { const o = dragSave(); return o.name || (o.st === 'egg' ? 'The egg' : 'Your dragon'); };
 
 /* ---------- which model is on the cliff ---------- */
