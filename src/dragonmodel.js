@@ -4,9 +4,9 @@
    (generators), so a dragon is built over many frames without a stutter.
    Model space: +z is forward, +y up, the feet stand at y = 0, and one unit is roughly a metre on a horse-sized dragon. */
 const DRG_P = {
-  baby: { neck: .42, nr: .86, head: 1.66, snout: .62, body: .84, bl: .64, tail: .44, tr: .92, leg: .50, lr: .98, wing: .36, horn: .16, spike: .30, eye: 1.5, claw: .55, mus: .25, cell: .030, hcell: .0165, frill: .5, sc: 1.7, belly: 1.12, tooth: .45 },
-  teen: { neck: 1.0, nr: .76, head: .98, snout: .92, body: .76, bl: .90, tail: .92, tr: .80, leg: 1.0, lr: .74, wing: .80, horn: .55, spike: .7, eye: 1.12, claw: .85, mus: .8, cell: .032, hcell: .0135, frill: .85, sc: 1.18, belly: .92, tooth: .85 },
-  adult: { neck: 1.10, nr: 1.08, head: 1.14, snout: 1.02, body: 1.16, bl: 1.08, tail: 1.05, tr: 1.08, leg: 1.06, lr: 1.24, wing: 1.12, horn: 1.12, spike: 1.1, eye: .92, claw: 1.15, mus: 1.1, cell: .036, hcell: .0145, frill: 1.1, sc: 1, belly: 1, tooth: 1.1 },
+  baby: { neck: .42, nr: .86, head: 1.66, snout: .62, body: .84, bl: .64, tail: .44, tr: .92, leg: .50, lr: .98, wing: .36, horn: .16, spike: .30, eye: 1.5, claw: .55, mus: .25, cell: .0245, hcell: .0130, frill: .5, sc: 1.7, belly: 1.12, tooth: .45 },
+  teen: { neck: 1.0, nr: .76, head: .98, snout: .92, body: .76, bl: .90, tail: .92, tr: .80, leg: 1.0, lr: .74, wing: .80, horn: .55, spike: .7, eye: 1.12, claw: .85, mus: .8, cell: .0255, hcell: .0108, frill: .85, sc: 1.18, belly: .92, tooth: .85 },
+  adult: { neck: 1.10, nr: 1.08, head: 1.14, snout: 1.02, body: 1.16, bl: 1.08, tail: 1.05, tr: 1.08, leg: 1.06, lr: 1.24, wing: 1.12, horn: 1.12, spike: 1.1, eye: .92, claw: 1.15, mus: 1.1, cell: .0285, hcell: .0112, frill: 1.1, sc: 1, belly: 1, tooth: 1.1 },
 };
 const DRG_NN = 6, DRG_NT = 11; // bones in the neck and in the tail
 const drgS = (a, b, v) => { v = (v - a) / (b - a); v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
@@ -72,7 +72,7 @@ function drgPrims(P, J) {
   const N = i => J[i < DRG_NN ? 'nk' + i : 'head'], nr = i => lerp(.66, .335, Math.pow(i / DRG_NN, .75)) * P.nr * (i === DRG_NN ? .5 + .5 * P.head : 1);
   for (let i = 0; i < DRG_NN; i++) { const a = N(i), c = N(i + 1); cone(a, c, nr(i), nr(i + 1), 'nk' + i, .22, .84); const o = .5; cone([a[0] + nr(i) * .52, a[1] + nr(i) * .28, a[2]], [c[0] + nr(i + 1) * .5, c[1] + nr(i + 1) * .3, c[2]], nr(i) * .36, nr(i + 1) * .34, 'nk' + i, .1); cone([0, a[1] - nr(i) * o, a[2] + nr(i) * .25], [0, c[1] - nr(i + 1) * o, c[2] + nr(i + 1) * .25], nr(i) * .5, nr(i + 1) * .5, 'nk' + i, .14); }
   /* tail */
-  const tr = t => (.60 * Math.pow(1 - t, 1.25) + .055) * b * P.tr; for (let i = 0; i < DRG_NT; i++) { const a = J['tl' + i], c = J['tl' + (i + 1)]; cone(a, c, tr(i / DRG_NT), tr((i + 1) / DRG_NT), 'tl' + i, .25, .9); }
+  const tr = t => (.60 * Math.pow(1 - t, 1.25) + .055) * b * P.tr; for (let i = 0; i < DRG_NT; i++) { const a = J['tl' + i], c = J['tl' + (i + 1)]; cone(a, c, tr(i / DRG_NT), tr((i + 1) / DRG_NT), 'tl' + i, Math.min(.25, tr((i + 1) / DRG_NT) * .22), .9); }
   /* back legs */
   cone(J.thigh, J.shin, .56 * lr, .27 * lr, 'thigh', .3); ball([J.thigh[0] + .16 * b, J.thigh[1] - .34 * P.leg, J.thigh[2] + .10 * bl], [.40 * lr, .74 * P.leg * lr, .60 * lr], 'thigh', .26, -.45); ball([J.shin[0], J.shin[1] + .03, J.shin[2] + .05], [.23 * lr, .25 * lr, .25 * lr], 'shin', .14);
   cone(J.shin, J.hock, .26 * lr, .135 * lr, 'shin', .14); { const c = drgMix(J.shin, J.hock, .34); ball([c[0], c[1] - .05, c[2] - .07], [.19 * lr, .38 * P.leg * lr, .25 * lr], 'shin', .14, .75); }
@@ -83,7 +83,7 @@ function drgPrims(P, J) {
   /* toes: three forward, one back, knuckled */
   P.toes = [];
   for (const [f, q, z] of [['foot', .15, 1], ['hand', .13, .86]]) { const c = J[f]; ball([c[0], c[1] - .02, c[2] + .06], [.21 * lr, .13 * lr, .24 * lr], f, .12);
-    for (const [a, L] of [[-.52, .52], [0, .62], [.5, .54], [2.75, .36]]) { const l = L * z * (.55 + .45 * P.leg) * (.7 + .3 * lr), s = Math.sin(a), k = Math.cos(a), p1 = [c[0] + s * l * .52, c[1] + .06 * lr, c[2] + .08 + k * l * .52], p2 = [c[0] + s * l, .085 * lr, c[2] + .08 + k * l]; cone([c[0] + s * .08, c[1] - .02, c[2] + .06 + k * .08], p1, q * lr, .105 * lr, f, .07); cone(p1, p2, .11 * lr, .08 * lr, f, .05); P.toes.push([p2, a, f, l]); } }
+    for (const [a, L] of [[-.52, .52], [0, .62], [.5, .54], [2.75, .36]]) { const l = L * z * (.55 + .45 * P.leg) * (.7 + .3 * lr), s = Math.sin(a), k = Math.cos(a), p1 = [c[0] + s * l * .52, c[1] + .06 * lr, c[2] + .08 + k * l * .52], p2 = [c[0] + s * l, .085 * lr, c[2] + .08 + k * l]; cone([c[0] + s * .08, c[1] - .02, c[2] + .06 + k * .08], p1, q * lr, .105 * lr, f, .07); cone(p1, p2, .098 * lr, .078 * lr, f, .05); ball([p1[0], p1[1] + .035 * lr, p1[2]], [.10 * lr, .085 * lr, .10 * lr], f, .04); ball([p2[0] - s * .05, .05 * lr, p2[2] - k * .05], [.088 * lr, .055 * lr, .088 * lr], f, .035); /* knuckle, pad, and the fold of skin the claw grows out of */ ball([p2[0] + s * .035 * lr, p2[1] + .022 * lr, p2[2] + k * .035 * lr], [.078 * lr, .070 * lr, .078 * lr], f, .03); cone([p1[0], p1[1] + .05 * lr, p1[2]], [c[0] + s * .1, c[1] + .13 * lr, c[2] + .05 + k * .1], .035 * lr, .03 * lr, f, .06); P.toes.push([p2, a, f, l]); } }
   /* the arm of the wing, as far as the wrist */
   const w = P.wing, wr = .4 + .6 * w; cone(J.wUp, J.wFo, .30 * wr, .155 * wr, 'wUp', .22); { const c = drgMix(J.wUp, J.wFo, .36); ball([c[0], c[1] + .05 * w, c[2] - .02], [.62 * w, .2 * wr, .26 * wr], 'wUp', .2); } ball(J.wFo, [.17 * wr, .16 * wr, .19 * wr], 'wFo', .1); cone(J.wFo, J.wHa, .165 * wr, .10 * wr, 'wFo', .12); { const c = drgMix(J.wFo, J.wHa, .3); ball(c, [.36 * w, .16 * wr, .34 * w], 'wFo', .14); } ball(J.wHa, [.14 * wr, .13 * wr, .16 * wr], 'wHa', .1);
   /* head */
@@ -166,30 +166,30 @@ class DrgGeo {
 function drgLoft(G, pts, rad, seg, bones, col, o = {}) {
   const n = pts.length, v0 = G.count, T = new THREE.Vector3(), N = new THREE.Vector3(), Bn = new THREE.Vector3(), V = i => new THREE.Vector3(...pts[clamp(i, 0, n - 1)]); N.set(...(o.up || [0, 1, 0]));
   for (let i = 0; i < n; i++) { T.subVectors(V(i + 1), V(i - 1)).normalize(); N.addScaledVector(T, -N.dot(T)); if (N.lengthSq() < 1e-5) N.set(1, 0, 0).addScaledVector(T, -T.x); N.normalize(); Bn.crossVectors(T, N); const t = i / (n - 1), r = rad(t), bo = bones(t), c = V(i);
-    for (let s = 0; s <= seg; s++) { const a = s / seg * TAU, cs = Math.cos(a) * r * (o.sn || 1), sn = Math.sin(a) * r * (o.sb || 1), rg = o.ridge ? 1 + o.ridge * Math.cos(a * 5) : 1; G.v([c.x + (N.x * cs + Bn.x * sn) * rg, c.y + (N.y * cs + Bn.y * sn) * rg, c.z + (N.z * cs + Bn.z * sn) * rg], bo, col(t, a), [t, s / seg], o.d ? o.d(t) : [0, 0, 0]); } }
+    for (let s = 0; s <= seg; s++) { const a = s / seg * TAU, cs = Math.cos(a) * r * (o.sn || 1), sn = Math.sin(a) * r * (o.sb || 1), rg = o.keel ? 1 + o.keel * Math.max(0, cs / (r * (o.sn || 1) || 1)) ** 3 * (1 - t) : 1; G.v([c.x + (N.x * cs + Bn.x * sn) * rg, c.y + (N.y * cs + Bn.y * sn) * rg, c.z + (N.z * cs + Bn.z * sn) * rg], bo, col(t, a), [t, s / seg], o.d ? o.d(t) : [0, 0, 0]); } }
   for (let i = 0; i < n - 1; i++) for (let s = 0; s < seg; s++) { const a = v0 + i * (seg + 1) + s, b = a + 1, c = a + seg + 1, d = c + 1; G.ix.push(a, b, c, b, d, c); }
 }
 /* a curved horn, claw, tooth or spine: from base along dir, bending towards bend */
 function drgHorn(G, base, dir, len, r, bone, col, o = {}) {
   const n = o.n || 10, pts = [], d = new THREE.Vector3(...dir).normalize(), b = new THREE.Vector3(...(o.bend || [0, 0, 0])), p = new THREE.Vector3(...base).addScaledVector(d, -r * (o.sink == null ? .6 : o.sink)), step = len / n;
   for (let i = 0; i <= n; i++) { pts.push([p.x, p.y, p.z]); d.addScaledVector(b, 1 / n).normalize(); p.addScaledVector(d, step); }
-  const B = [[bone, 1]]; drgLoft(G, pts, t => r * Math.pow(1 - t, o.pw || .8) * (1 + (o.rings ? .07 * Math.sin(Math.pow(t, .8) * o.rings * TAU) * (1 - t) : 0)) + r * .012, o.seg || 9, () => B, col, { up: o.up, sn: o.sn, sb: o.sb });
+  const B = [[bone, 1]]; drgLoft(G, pts, t => r * Math.pow(1 - t, o.pw || .8) * (1 + (o.rings ? .07 * Math.sin(Math.pow(t, .8) * o.rings * TAU) * (1 - t) : 0)) + r * .012, o.seg || 9, () => B, col, { up: o.up, sn: o.sn, sb: o.sb, keel: o.keel });
 }
 
 /* ---------- textures shared by all dragons ---------- */
 var DRG_TX = null;
 /* overlapping scales. Red and green: the slope of the surface; blue: how deep in a crevice it lies; alpha: a number of its own for every scale.
    The scales point towards -u, which is towards the tail */
-function drgScaleTex(N, C) {
+function* drgScaleTex(N, C) {
   const r = drgRnd(77), P = []; for (let i = 0; i < C * C; i++) P.push([(r() - .5) * .22, (r() - .5) * .2, .9 + r() * .22, r()]);
   const H = new Float32Array(N * N), D = new Uint8Array(N * N * 4), I = new Float32Array(N * N), A = new Float32Array(N * N);
-  for (let y = 0, q = 0; y < N; y++) for (let x = 0; x < N; x++, q++) { const u = x / N * C, v = y / N * C; let best = -9, id = 0, ao = 0; const cu = Math.floor(u);
+  for (let y = 0, q = 0; y < N; y++, y % 24 || (yield)) for (let x = 0; x < N; x++, q++) { const u = x / N * C, v = y / N * C; let best = -9, id = 0, ao = 0; const cu = Math.floor(u);
     for (let i = cu + 2; i >= cu - 2; i--) { const ii = ((i % C) + C) % C, of = (ii & 1) * .5, cv = Math.floor(v - of); for (let j = cv - 1; j <= cv + 1; j++) { const p = P[((j % C) + C) % C * C + ii], a = (u - (i + .5 + p[0])) / p[2], b = (v - (j + of + .5 + p[1])) / (.60 * p[2]); /* a: -1 at the tip, + at the root */
         const wd = a < 0 ? Math.sqrt(Math.max(0, 1 - Math.pow(-a / 1.02, 2.1))) : 1, e = wd - Math.abs(b) * .94; if (a > 1.3 || a < -1.02 || e < 0) continue;
         const edge = Math.min(1, e * 2.6), lay = i * .001, h = .42 - a * .36 + .34 * (1 - Math.pow(1 - edge, 2.4)) - .12 * b * b + .05 * Math.exp(-b * b * 40); if (h + lay > best) { best = h + lay; id = p[3]; ao = Math.min(1, edge * 1.35) * (1 - .35 * drgS(.2, 1.2, a)); } } }
     H[q] = Math.max(0, best); I[q] = id; A[q] = best < 0 ? 0 : ao; }
   const n2 = drgRnd(5), J = new Float32Array(N * N); for (let q = 0; q < N * N; q++) J[q] = n2(); // the grain of the horn
-  for (let y = 0, q = 0; y < N; y++) for (let x = 0; x < N; x++, q++) { const g = (a, b) => H[((b + N) % N) * N + (a + N) % N] + J[((b + N) % N) * N + ((a >> 1) + N) % N] * .02, k = N / C * .30; D[q * 4] = clamp(127.5 + (g(x + 1, y) - g(x - 1, y)) * k * 60, 0, 255); D[q * 4 + 1] = clamp(127.5 + (g(x, y + 1) - g(x, y - 1)) * k * 60, 0, 255); D[q * 4 + 2] = 255 * A[q]; D[q * 4 + 3] = 255 * I[q]; }
+  for (let y = 0, q = 0; y < N; y++, y % 24 || (yield)) for (let x = 0; x < N; x++, q++) { const g = (a, b) => H[((b + N) % N) * N + (a + N) % N] + J[((b + N) % N) * N + ((a >> 1) + N) % N] * .02, k = N / C * .30; D[q * 4] = clamp(127.5 + (g(x + 1, y) - g(x - 1, y)) * k * 60, 0, 255); D[q * 4 + 1] = clamp(127.5 + (g(x, y + 1) - g(x, y - 1)) * k * 60, 0, 255); D[q * 4 + 2] = 255 * A[q]; D[q * 4 + 3] = 255 * I[q]; }
   const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 /* the skin of the wing: v runs down from the arm to the trailing edge. Red: tone, green: veins, blue: wrinkles */
@@ -201,12 +201,33 @@ function drgWingTex(N) {
   for (let i = 0; i < 240; i++) { const y = r() * N, x = r() * N, l = N * (.05 + r() * .25), up = r() < .5; g.globalCompositeOperation = up ? 'lighter' : 'multiply'; g.strokeStyle = up ? `rgba(0,0,${40 + r() * 60},.5)` : 'rgba(255,255,170,.6)'; g.lineWidth = .6 + r() * 2; g.beginPath(); g.moveTo(x - l, y); g.quadraticCurveTo(x, y + (r() - .5) * N * .06, x + l, y + (r() - .5) * N * .04); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
-function drgTex() { if (DRG_TX) return DRG_TX; const lo = MOBILE || (typeof POTATO !== 'undefined' && POTATO), N = lo ? 256 : 512; return (DRG_TX = { scale: drgScaleTex(N, 14), wing: drgWingTex(lo ? 512 : 1024) }); }
+/* fine grain, for close up. Red and green: slope of small pits and wrinkles; blue: long fibres (for horn and claw); alpha: slow blotches */
+function* drgGrainTex(N) {
+  const r = drgRnd(91), C = 20, pt = []; for (let i = 0; i < C * C; i++) pt.push([r(), r(), r()]); const H = new Float32Array(N * N), D = new Uint8Array(N * N * 4), W = a => ((a % N) + N) % N;
+  const L = [6, 12, 24, 48].map(n => { const v = []; for (let i = 0; i < n * n; i++) v.push(r()); return [n, v]; }), sm = t => t * t * (3 - 2 * t), nz = (x, y, k, sx = 1) => { const [n, v] = L[k]; x *= n; y *= n * sx; const i = Math.floor(x), j = Math.floor(y), a = sm(x - i), b = sm(y - j), g = (p, q) => v[((q % n) + n) % n * n + ((p % n) + n) % n]; return lerp(lerp(g(i, j), g(i + 1, j), a), lerp(g(i, j + 1), g(i + 1, j + 1), a), b); };
+  for (let y = 0, q = 0; y < N; y++, y % 24 || (yield)) for (let x = 0; x < N; x++, q++) { const u = x / N * C, v = y / N * C, i = Math.floor(u), j = Math.floor(v); let a = 9, b = 9; for (let k = -1; k < 2; k++) for (let l = -1; l < 2; l++) { const p = pt[((j + l + C) % C) * C + (i + k + C) % C], d = Math.hypot(i + k + p[0] - u, j + l + p[1] - v); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    H[q] = Math.min(1, (b - a) * 3.4) * .55 + nz(x / N, y / N, 3) * .3 + nz(x / N, y / N, 2) * .25; D[q * 4 + 2] = 255 * clamp(nz(x / N, y / N * .125, 3, 1) * .55 + nz(x / N + .3, y / N * .25, 2, 1) * .45, 0, 1); D[q * 4 + 3] = 255 * clamp(nz(x / N, y / N, 0) * .6 + nz(x / N, y / N, 1) * .4, 0, 1); }
+  for (let y = 0, q = 0; y < N; y++, y % 24 || (yield)) for (let x = 0; x < N; x++, q++) { D[q * 4] = clamp(127.5 + (H[y * N + W(x + 1)] - H[y * N + W(x - 1)]) * 190, 0, 255); D[q * 4 + 1] = clamp(127.5 + (H[W(y + 1) * N + x] - H[W(y - 1) * N + x]) * 190, 0, 255); }
+  const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+function* drgTexMake() { if (DRG_TX) return; const lo = MOBILE || (typeof POTATO !== 'undefined' && POTATO), X = {}; X.scale = yield* drgScaleTex(lo ? 256 : 1024, 14); yield; X.grain = yield* drgGrainTex(lo ? 256 : 512); yield; X.wing = drgWingTex(lo ? 512 : 2048); if (!DRG_TX) DRG_TX = X; yield; }
+function drgTex() { return DRG_TX; } // drawn a strip at a time by drgMake, before the first dragon is put together
 
 /* ---------- materials ---------- */
-/* hide: the scales are laid on from three sides (so there is no seam anywhere) in the pose the dragon was sculpted in, and turn with the skin as it bends */
+/* what the sky and the ground look like from here: polished horn, wet eyes and glossy scales mirror it. dragon.js keeps it in step with the time of day */
+var DRG_ENV = { uSky: { value: new THREE.Color(.50, .66, .84) }, uHzn: { value: new THREE.Color(.86, .90, .92) }, uGnd: { value: new THREE.Color(.16, .20, .10) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uWet: { value: 0 } };
+const DRG_GLSL = `uniform vec3 uSky,uHzn,uGnd,uUp;uniform float uWet;uniform sampler2D uGr;
+vec3 drgEnv(vec3 n,vec3 v,float gl){vec3 r=reflect(-v,n);float y=dot(r,uUp),b=mix(.55,.06,gl);vec3 c=mix(uHzn,uSky,smoothstep(0.,.75,y));return mix(uGnd,c,smoothstep(-b,b,y+.02));}
+float drgFr(vec3 n,vec3 v,float f0){return f0+(1.-f0)*pow(1.-clamp(dot(n,v),0.,1.),5.);}
+vec3 drgBump(vec3 n,vec2 uv,float h0,float hx,float hy,float k){vec3 q=-vViewPosition,sx=dFdx(q),sy=dFdy(q),r1=cross(sy,n),r2=cross(n,sx);float dt=dot(sx,r1);return normalize(abs(dt)*n-sign(dt)*k*((hx-h0)*r1+(hy-h0)*r2));}
+`;
+/* hide. The scales are laid on from three sides (so there is no seam anywhere) in the pose the dragon was sculpted in, and turn with the skin as it bends.
+   They have real depth: the look-up is shifted by the angle you see it from, so the edge of one scale hides part of the next. Over them lie pores and
+   wrinkles, dirt in the cracks, worn pale tips, a film of colour that changes with the angle, and a second, sharper gloss */
 function drgHide(P, U) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .08 }); U.uSc = { value: drgTex().scale }; U.uScF = { value: (.52 * P.sc) }; U.uRim = U.uRim || { value: new THREE.Color(1, 1, 1) }; U.uHeat = U.uHeat || { value: 0 }; U.uWet = { value: 0 };
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .04 }); U.uSc = { value: drgTex().scale }; U.uGr = { value: drgTex().grain }; U.uScF = { value: (.80 * P.sc) }; U.uRim = U.uRim || { value: new THREE.Color(1, 1, 1) }; U.uHeat = U.uHeat || { value: 0 }; Object.assign(U, DRG_ENV);
+  /* a grown dragon has been in a few fights: old scars across the shoulder, the flank, the neck and the thigh, where the scales never grew back */
+  const J = P.J, b = P.body || 1, old = P.mus > 1 && J, sg = old ? [[b * .8, J.yb + .75 * b, 1.35 * P.bl, b * 1.05, J.yb - .15 * b, .75 * P.bl], [b * .8, J.yb + .72 * b, 1.15 * P.bl, b * 1.05, J.yb - .1 * b, .55 * P.bl], [-b * .75, J.yb + .45 * b, .1, -b * .95, J.yb - .35 * b, -.65 * P.bl], [-J.thigh[0] - .5 * b, J.thigh[1] + .1, J.thigh[2] + .45, -J.thigh[0] - .4 * b, J.thigh[1] - .7 * P.leg, J.thigh[2] - .15]] : []; while (sg.length < 4) sg.push([0, -99, 0, 0, -98, 0]); U.uScA = { value: sg.map(v => new THREE.Vector3(v[0], v[1], v[2])) }; U.uScB = { value: sg.map(v => new THREE.Vector3(v[3], v[4], v[5])) };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aD;varying vec3 vBp,vBn,vDd,vAx,vAy,vAz;').replace('#include <skinnormal_vertex>', `vBn=objectNormal;vBp=position;vDd=aD;
 #include <skinnormal_vertex>
@@ -216,39 +237,90 @@ k=mat3(skinMatrix);
 #endif
 vAx=normalMatrix*(k*vec3(1.,0.,0.));vAy=normalMatrix*(k*vec3(0.,1.,0.));vAz=normalMatrix*(k*vec3(0.,0.,1.));}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vBp,vBn,vDd,vAx,vAy,vAz;uniform sampler2D uSc;uniform float uScF,uHeat,uWet;uniform vec3 uRim;vec3 gG;float gCv,gId;
+varying vec3 vBp,vBn,vDd,vAx,vAy,vAz;uniform sampler2D uSc;uniform float uScF,uHeat;uniform vec3 uRim,uScA[4],uScB[4];vec3 gG;float gCv,gId,gGr,gMi;
 void drgTri(vec3 p,vec3 w,out vec3 g,out float cv,out float id){vec4 a=texture2D(uSc,p.zy),b=texture2D(uSc,p.zx+.37),c=texture2D(uSc,vec2(p.y,p.x)+.71);
-  vec2 da=(a.xy-.5)*2.,db=(b.xy-.5)*2.,dc=(c.xy-.5)*2.;g=w.x*vec3(0.,da.y,da.x)+w.y*vec3(db.y,0.,db.x)+w.z*vec3(dc.y,dc.x,0.);cv=a.z*w.x+b.z*w.y+c.z*w.z;id=w.x>w.y?(w.x>w.z?a.w:c.w):(w.y>w.z?b.w:c.w);}`)
+  vec2 da=(a.xy-.5)*2.,db=(b.xy-.5)*2.,dc=(c.xy-.5)*2.;g=w.x*vec3(0.,da.y,da.x)+w.y*vec3(db.y,0.,db.x)+w.z*vec3(dc.y,dc.x,0.);cv=a.z*w.x+b.z*w.y+c.z*w.z;id=w.x>w.y?(w.x>w.z?a.w:c.w):(w.y>w.z?b.w:c.w);}
+float drgCv(vec3 p,vec3 w){return texture2D(uSc,p.zy).z*w.x+texture2D(uSc,p.zx+.37).z*w.y+texture2D(uSc,vec2(p.y,p.x)+.71).z*w.z;}`).replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + DRG_GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
-{ vec3 w=pow(abs(normalize(vBn)),vec3(5.));w/=w.x+w.y+w.z;vec3 g1,g2;float c1,c2,i1,i2;drgTri(vBp*uScF,w,g1,c1,i1);drgTri(vBp*uScF*2.6+.13,w,g2,c2,i2);
-  float sm=vDd.x;gG=mix(g1,g2*.8,sm)*(1.-.72*vDd.y);gCv=mix(mix(c1,c2,sm),1.,vDd.y*.6);gId=mix(i1,i2,step(.5,sm));
-  diffuseColor.rgb*=(.42+.62*smoothstep(0.,.75,gCv))*(.78+.44*gId);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.35+.012,smoothstep(.8,1.,gCv)*.5);diffuseColor.rgb*=mix(1.,.72,uWet); }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(mix(.74,.36+.16*gId,smoothstep(.2,.9,gCv))+vDd.y*.08-uWet*.22,.12,1.);')
-      .replace('#include <normal_fragment_maps>', '{float nk=.62*smoothstep(70.,14.,vViewPosition.z)+.16;normal=normalize(normal-nk*(gG.x*vAx+gG.y*vAy+gG.z*vAz));}')
-      .replace('#include <emissivemap_fragment>', `{float fr=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.5);totalEmissiveRadiance+=uRim*fr*(.10+.10*gId)*gCv;
-  totalEmissiveRadiance+=vec3(1.,.30,.05)*uHeat*vDd.z*(1.4*pow(1.-gCv,1.5)+.35);}`); };
-  return m;
-}
-function drgWingMat(U) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .58, metalness: 0, side: THREE.DoubleSide }); U.uWg = { value: drgTex().wing }; U.uBil = U.uBil || { value: 0 }; U.uFoldK = U.uFoldK || { value: 0 };
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aD;varying vec3 vDd;varying vec2 vWu;uniform float uBil,uFoldK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDd=aD;vWu=uv;transformed+=objectNormal*aD.x*uBil;transformed.y-=aD.x*uFoldK;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDd;varying vec2 vWu;uniform sampler2D uWg;vec3 gW;').replace('#include <color_fragment>', '#include <color_fragment>\ngW=texture2D(uWg,vWu).xyz;diffuseColor.rgb*=.62+.75*gW.x;diffuseColor.rgb*=1.-.42*gW.y;')
-      .replace('#include <normal_fragment_maps>', '{vec2 ux=dFdx(vWu),uy=dFdy(vWu);vec3 q=-vViewPosition;float e0=dot(gW,vec3(0.,.9,.55)),ex=dot(texture2D(uWg,vWu+ux).xyz,vec3(0.,.9,.55))-e0,ey=dot(texture2D(uWg,vWu+uy).xyz,vec3(0.,.9,.55))-e0;vec3 sx=dFdx(q),sy=dFdy(q);vec3 r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);vec2 dh=vec2(ex,ey)*.045;normal=normalize(abs(dt)*normal-sign(dt)*(dh.x*r1+dh.y*r2));}')
+{ vec3 w=pow(abs(normalize(vBn)),vec3(6.));w/=w.x+w.y+w.z;gMi=smoothstep(26.,6.,vViewPosition.z);vec3 V=normalize(vViewPosition),bn=normalize(vBn),vb=vec3(dot(V,normalize(vAx)),dot(V,normalize(vAy)),dot(V,normalize(vAz)));vb-=bn*dot(vb,bn);
+  float sm=smoothstep(.12,.88,vDd.x),md=1.-abs(sm*2.-1.);vec3 g1=vec3(0.),g2=vec3(0.),g3;float c1=0.,c2=0.,c3,i1=.5,i2=.5,i3;vec3 pa=vBp*uScF,pb=vBp*uScF*2.3+.13;
+  if(gMi>.01){float dp=.020*gMi*(1.-vDd.y);pa-=vb*dp*(1.-drgCv(pa,w));pb-=vb*dp*.8*(1.-drgCv(pb,w));}
+  drgTri(pa,w,g1,c1,i1);drgTri(pb,w,g2,c2,i2);float hs=smoothstep(.36,.64,sm+(i1-.5)*.3); /* scales change size one whole scale at a time, they do not fade into each other */
+  gG=mix(g1,g2*.85,hs)*(1.-.62*vDd.y);gCv=mix(mix(c1,c2,hs),1.,vDd.y*.5);gId=mix(mix(i1,i2,hs),.5,vDd.y*.8);
+  vec3 q=vBp*uScF*5.3;vec4 ga=texture2D(uGr,q.zy),gb=texture2D(uGr,q.zx),gc=texture2D(uGr,q.yx);vec2 xa=(ga.xy-.5)*2.,xb=(gb.xy-.5)*2.,xc=(gc.xy-.5)*2.;gG+=(w.x*vec3(0.,xa.y,xa.x)+w.y*vec3(xb.y,0.,xb.x)+w.z*vec3(xc.y,xc.x,0.))*(.10+.24*gMi)*(1.+vDd.y*.5);
+  float sk=0.;for(int i=0;i<4;i++){vec3 e=uScB[i]-uScA[i],f=vBp-uScA[i];float t=clamp(dot(f,e)/dot(e,e),0.,1.),d=length(f-e*t);sk=max(sk,smoothstep(1.,.45,d/(.075*sqrt(max(0.,4.*t*(1.-t)))+.004)*step(d,.6)+step(.6,d)*2.));}
+  gG*=1.-.75*sk;gCv=mix(gCv,.8,sk*.8);gId=mix(gId,.5,sk);
+  float bl=texture2D(uGr,vBp.zy*.09).a*w.x+texture2D(uGr,vBp.zx*.09).a*w.y+texture2D(uGr,vBp.yx*.09).a*w.z;gGr=ga.z*w.x+gb.z*w.y+gc.z*w.z;
+  float ed=smoothstep(.55,.98,gCv),cr=1.-smoothstep(.02,.62,gCv);vec3 c0=diffuseColor.rgb;float lm=dot(c0,vec3(.3,.6,.1));
+  c0=mix(c0,c0.gbr,(gId-.5)*.10+(bl-.5)*.10);c0=mix(vec3(lm),c0,.88+.30*gId); /* no two scales quite alike */
+  c0*=mix(.66,1.10,smoothstep(.1,.95,gCv))*(.52+.46*gId)*(.80+.42*bl)*(.88+.24*gGr);c0=mix(c0,c0*.24+vec3(.012,.009,.006),cr*.88);c0=mix(c0,c0*1.28+lm*.10+.006,ed*step(.35,fract(gId*7.3))*.55);
+  c0=mix(c0,c0*.6+vec3(.16,.10,.09),sk*.75);
+  float du=smoothstep(1.1,.0,vBp.y)*(.35+.65*bl)*(1.-uWet);c0=mix(c0,vec3(.19,.16,.115),du*.50*(.4+.6*cr)); /* dust off the clifftop about the feet */
+  diffuseColor.rgb=c0*mix(1.,.62,uWet*.8); }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(mix(.92,.40+.20*gId+.16*(gGr-.5),smoothstep(.15,.85,gCv))+vDd.y*.10-uWet*.24,.14,1.);')
+      .replace('#include <normal_fragment_maps>', '{float nk=.66*smoothstep(75.,14.,vViewPosition.z)+.14;normal=normalize(normal-nk*(gG.x*vAx+gG.y*vAy+gG.z*vAz));}')
+      .replace('#include <emissivemap_fragment>', `{vec3 V=normalize(vViewPosition);float nv=clamp(dot(V,normal),0.,1.),fr=pow(1.-nv,3.);float gl=clamp(1.-roughnessFactor,0.,1.);
+  vec3 film=.5+.5*cos(6.2832*(vec3(0.,.33,.67)+nv*1.15+gId*.22));totalEmissiveRadiance+=mix(uRim,film*uRim*1.6,.6)*uHzn*fr*(.05+.09*gId)*gCv; /* the film of colour */
+  totalEmissiveRadiance+=drgEnv(normal,V,gl)*drgFr(normal,V,.035)*gCv*gCv*(.30+.70*gl)*(.75+uWet*.9)*vColor.g/(vColor.g+.02);
+  totalEmissiveRadiance+=vec3(1.,.30,.05)*uHeat*vDd.z*(1.7*pow(1.-gCv,1.5)+.30);}`)
       .replace('#include <output_fragment>', `
 #if NUM_DIR_LIGHTS > 0
-{ float bk=max(0.,-dot(normal,directionalLights[0].direction));outgoingLight+=directionalLights[0].color*bk*diffuseColor.rgb*vec3(1.25,.85,.62)*(.34+.25*gW.x)*(1.-.55*gW.y)*(1.-vDd.y*.7); } /* sunlight through the skin, with the veins dark against it */
+{ vec3 V=normalize(vViewPosition),L=directionalLights[0].direction,H=normalize(V+L);float nl=max(0.,dot(normal,L)),wr=max(0.,dot(normalize(vNormal),L)*.6+.4)-max(0.,dot(normalize(vNormal),L));float lit=clamp(dot(reflectedLight.directDiffuse,vec3(1.))/(dot(diffuseColor.rgb*directionalLights[0].color,vec3(1.))*max(nl,.05)*.3183*3.1416+1e-4),0.,1.);
+  outgoingLight+=directionalLights[0].color*lit*pow(max(0.,dot(normal,H)),110.)*(.16+.9*uWet)*gCv*step(.001,nl); /* the thin sharp gloss on the horn of each scale */
+  outgoingLight+=directionalLights[0].color*diffuseColor.rgb*vec3(1.,.55,.42)*max(wr,0.)*.16; } /* light that soaks a little way into the skin past the edge of the shadow */
 #endif
 #include <output_fragment>`); };
   return m;
 }
-function drgEyeTex(G) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), r = drgRnd(G.seed + 9), K = new THREE.Color(...G.eye), css = (k, a = 1) => { const q = K.clone().multiplyScalar(k); return `rgba(${[q.r, q.g, q.b].map(v => Math.round(255 * Math.pow(clamp(v, 0, 1), .4545))).join(',')},${a})`; };
-  g.fillStyle = '#1a0f0a'; g.fillRect(0, 0, 512, 256); const x = 128, y = 128; // the front of the ball is a quarter of the way round the picture
-  const q = g.createRadialGradient(x, y, 4, x, y, 86); q.addColorStop(0, css(1.7)); q.addColorStop(.45, css(1)); q.addColorStop(.82, css(.4)); q.addColorStop(1, '#0a0503'); g.fillStyle = q; g.beginPath(); g.ellipse(x, y, 84, 84, 0, 0, TAU); g.fill();
-  for (let i = 0; i < 240; i++) { const a = r() * TAU, r0 = 12 + r() * 12, r1 = 34 + r() * 44; g.strokeStyle = r() < .55 ? css(2.2, .4) : 'rgba(20,6,0,.4)'; g.lineWidth = .7 + r(); g.beginPath(); g.moveTo(x + Math.cos(a) * r0 * .9, y + Math.sin(a) * r0); g.quadraticCurveTo(x + Math.cos(a + .06) * r1 * .5, y + Math.sin(a + .06) * r1 * .6, x + Math.cos(a) * r1 * .9, y + Math.sin(a) * r1); g.stroke(); }
-  const pu = g.createLinearGradient(x - 14, 0, x + 14, 0); pu.addColorStop(0, 'rgba(0,0,0,0)'); pu.addColorStop(.3, '#000'); pu.addColorStop(.7, '#000'); pu.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = pu; g.beginPath(); g.ellipse(x, y, 13, 60, 0, 0, TAU); g.fill();
-  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+/* horn, claw and tooth: long fibres, growth rings, hairline cracks, dirt where it leaves the skin, and a polish that picks up the sky */
+function drgHornMat() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, metalness: 0 }), U = Object.assign({ uGr: { value: drgTex().grain } }, DRG_ENV);
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vHu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHu=uv;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vHu;float gF,gRg;').replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + DRG_GLSL + 'float drgHh(vec2 u){vec4 a=texture2D(uGr,vec2(u.y*2.,u.x*1.1)),b=texture2D(uGr,vec2(u.y*3.,u.x*5.));return a.z*.62+b.z*.2+.16*(.5+.5*sin(u.x*95.+a.a*9.))*(1.-u.x)+.12*b.a;}')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ngF=drgHh(vHu);gRg=texture2D(uGr,vec2(vHu.y*2.,vHu.x*1.6)).a;{float ck=smoothstep(.30,.20,texture2D(uGr,vec2(vHu.y*3.,vHu.x*.7)+.4).z)*(1.-vHu.x);diffuseColor.rgb*=.74+.50*gF;diffuseColor.rgb*=.82+.36*gRg;diffuseColor.rgb*=1.-.55*ck;diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.34,.29,.25),diffuseColor.rgb,smoothstep(.0,.16,vHu.x+(gF-.5)*.10));}')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(.62-.30*vHu.x+.30*(gF-.5)-uWet*.2,.14,1.);')
+      .replace('#include <normal_fragment_maps>', 'normal=drgBump(normal,vHu,gF,drgHh(vHu+dFdx(vHu)),drgHh(vHu+dFdy(vHu)),.012*smoothstep(40.,8.,vViewPosition.z));')
+      .replace('#include <emissivemap_fragment>', '{vec3 V=normalize(vViewPosition);float gl=1.-roughnessFactor;totalEmissiveRadiance+=drgEnv(normal,V,gl)*drgFr(normal,V,.045)*(.35+.65*gl)*smoothstep(0.,.12,vHu.x);}')
+      .replace('#include <output_fragment>', `
+#if NUM_DIR_LIGHTS > 0
+outgoingLight+=directionalLights[0].color*diffuseColor.rgb*vec3(1.2,.8,.5)*pow(max(0.,dot(-directionalLights[0].direction,normal)),1.5)*smoothstep(.45,1.,vHu.x)*.35; /* the thin tips let light through */
+#endif
+#include <output_fragment>`); };
+  return m;
+}
+function drgWingMat(U) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .58, metalness: 0, side: THREE.DoubleSide }); U.uWg = { value: drgTex().wing }; U.uBil = U.uBil || { value: 0 }; U.uFoldK = U.uFoldK || { value: 0 }; U.uPl = { value: 0 }; U.uGr = { value: drgTex().grain }; Object.assign(U, DRG_ENV);
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aD;varying vec3 vDd;varying vec2 vWu;uniform float uBil,uFoldK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDd=aD;vWu=uv;transformed+=objectNormal*aD.x*uBil;transformed.y-=aD.x*uFoldK;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDd;varying vec2 vWu;uniform sampler2D uWg;uniform float uPl;vec3 gW;float gM;').replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + DRG_GLSL + `float drgWh(vec2 u){vec3 w=texture2D(uWg,u,.8).xyz;vec4 g=texture2D(uGr,u*vec2(7.,9.));return w.y*.42+w.z*.34+g.z*.09+g.a*.12+uPl*(1.4*abs(sin(u.x*20.+w.x*1.5))+.4*sin(u.x*47.+u.y*5.))+(.5+.5*sin(u.y*150.+w.x*9.))*.05;}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+gW=texture2D(uWg,vWu).xyz;{vec4 g=texture2D(uGr,vWu*vec2(5.,6.));diffuseColor.rgb*=.60+.80*gW.x;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.72,.38,.36),smoothstep(.05,.6,gW.y)*.55);diffuseColor.rgb*=.74+.52*g.a;diffuseColor.rgb*=1.-.55*uPl*smoothstep(.45,.0,abs(sin(vWu.x*20.+gW.x*1.5)));diffuseColor.rgb*=mix(1.,.62,smoothstep(.80,1.,vWu.y)*g.a);diffuseColor.rgb*=mix(1.,.66,uWet*.7);}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(.62-.16*gW.x+.12*gW.y-uWet*.28,.16,1.);')
+      .replace('#include <normal_fragment_maps>', '{float k=.030*smoothstep(90.,10.,vViewPosition.z);normal=drgBump(normal,vWu,drgWh(vWu),drgWh(vWu+dFdx(vWu)),drgWh(vWu+dFdy(vWu)),k);}')
+      .replace('#include <emissivemap_fragment>', '{vec3 V=normalize(vViewPosition);float gl=1.-roughnessFactor;totalEmissiveRadiance+=drgEnv(normal,V,gl)*drgFr(normal,V,.03)*(.25+.5*gl)*(1.-.6*uPl);}')
+      .replace('#include <output_fragment>', `
+#if NUM_DIR_LIGHTS > 0
+{ vec3 L=directionalLights[0].direction;float bk=max(0.,-dot(normal,L)),fw=pow(max(0.,dot(-normalize(vViewPosition),L)),6.);vec3 tc=mix(diffuseColor.rgb,vec3(.62,.14,.06),.18)*vec3(1.35,.88,.62);outgoingLight+=directionalLights[0].color*tc*(bk*(.40+.30*gW.x)+bk*fw*1.6)*(1.-.72*gW.y)*(1.-vDd.y*.75)*(1.-uPl*.85); } /* sunlight through the skin, brightest looking into the sun, with the blood vessels dark against it */
+#endif
+#include <output_fragment>`); };
+  return m;
+}
+/* the eye. The iris lies behind a clear bulging cornea, so it shifts as you move round it; the slit opens and narrows; at night the back of the eye shines */
+function drgEyeMat(G, U) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .05, metalness: 0 }); U.uPup = { value: .16 }; U.uNight = { value: 0 }; const E = Object.assign({ uIr: { value: new THREE.Color(...G.eye) }, uPup: U.uPup, uNight: U.uNight, uGr: { value: drgTex().grain } }, DRG_ENV);
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, E);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEn,vEx,vEy,vEz;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEn=normalize(position);vEx=normalMatrix*vec3(1.,0.,0.);vEy=normalMatrix*vec3(0.,1.,0.);vEz=normalMatrix*vec3(0.,0.,1.);{float c=smoothstep(.70,1.,vEn.z);transformed*=1.+.10*c;}');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEn,vEx,vEy,vEz;uniform vec3 uIr;uniform float uPup,uNight;vec3 gEm;').replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + DRG_GLSL)
+      .replace('#include <color_fragment>', `{ vec3 n=normalize(vEn),V=normalize(vViewPosition),v=vec3(dot(V,normalize(vEx)),dot(V,normalize(vEy)),dot(V,normalize(vEz)));vec3 rf=refract(-v,n,.75);float dp=.20*smoothstep(.55,.95,n.z);vec2 q=n.xy+rf.xy/max(.25,-rf.z)*dp;float r=length(q),a=atan(q.y,q.x);
+  vec4 g=texture2D(uGr,vec2(a*.6366,r*.55)),g2=texture2D(uGr,vec2(a*1.2732+.3,r*1.1));float fb=g.z*.6+g2.z*.4,R=.66;
+  float sl=abs(q.x)/(uPup*max(.02,1.-pow(abs(q.y)/.60,2.2))+.004*(fb-.5)),pu=smoothstep(1.,1.14,abs(q.y)<.60?sl:9.);
+  vec3 ir=mix(uIr*1.55+vec3(.10,.07,0.),uIr*.75,smoothstep(.10,.42,r));ir=mix(ir,uIr*vec3(.42,.16,.08),smoothstep(.36,.62,r));ir*=.35+1.35*smoothstep(.22,.80,fb);ir+=uIr*vec3(1.,.9,.5)*.9*smoothstep(.72,.9,fb)*(1.-r);ir*=1.-.55*exp(-pow((sl-1.35)*1.8,2.)); /* fibres, a pale ring, a dark rim round the slit */
+  ir*=.62+.75*clamp(.5+dot(normalize(q+1e-4),-v.xy)*.6,0.,1.);float li=smoothstep(R-.10,R+.02,r);vec3 sc=mix(vec3(.10,.035,.02),vec3(.34,.20,.10),g.a)*(.5+.5*g2.a);
+  vec3 c=mix(ir*pu,vec3(.006,.004,.003),smoothstep(R-.16,R-.02,r));c=mix(c,sc*.6,li);c*=.45+.55*smoothstep(1.05,.55,abs(n.y+.12)); /* the lids shade it */
+  diffuseColor.rgb=c;gEm=c*.22+uIr*uNight*(1.-pu*.55)*(1.-li)*.9; }`)
+      .replace('#include <emissivemap_fragment>', '{vec3 V=normalize(vViewPosition);totalEmissiveRadiance+=gEm*(.25+uHzn)+uIr*uNight*.0+drgEnv(normal,V,.95)*drgFr(normal,V,.04)*1.1;}'); };
+  return m;
 }
 
 /* ---------- painting: colour by where a point lies on the animal ---------- */
@@ -273,6 +345,7 @@ function drgPainter(P, J, G) {
 
 /* ---------- putting one together. q: 1 is full detail; bigger numbers are coarser ---------- */
 function* drgMake(stage, G, q = 1) {
+  yield* drgTexMake();
   const P = Object.assign({}, DRG_P[stage]), J = drgJoints(P), prims = drgPrims(P, J), PT = drgPainter(P, J, G), U = { uRim: { value: new THREE.Color(...G.acc).lerp(new THREE.Color(1, 1, 1), .35) }, uHeat: { value: 0 }, uBil: { value: 0 }, uFoldK: { value: 0 } };
   const hide = new DrgGeo(), horn = new DrgGeo(), wing = new DrgGeo(), flesh = new DrgGeo(), h = P.head, H = J.head, sn = P.snout, hq = (x, y, z) => [H[0] + x * h, H[1] + y * h, H[2] + (z > .55 ? .55 + (z - .55) * sn : z) * h];
   const LIMB = DRG_B.map(b => /^(thigh|shin|hock|foot|arm|fore|wrist|hand|w|f\d)/.test(b[0]) ? 1 : 0), TIP = DRG_B.map(b => /^(foot|hand)/.test(b[0]) ? 1 : /^(hock|wrist|wHa)/.test(b[0]) ? .55 : /^(shin|fore|wFo)/.test(b[0]) ? .15 : 0), HEADY = DRG_BI.head;
@@ -290,7 +363,7 @@ function* drgMake(stage, G, q = 1) {
       const u2 = drgS(0, .16, Math.abs(w.up - .2)); let fine = clamp(Math.max(limb * .55 + tip * .5, onHead || jaw ? .85 : 0, drgS(4.2, 1.2, w.s) * .8, drgS(-.1, -.5, w.up) * .5) + (stage === 'baby' ? .1 : 0), 0, 1); const mouth = (onHead || jaw) && (jaw ? ny > .6 && Math.abs(x) < .13 * h : ny < -.6 && y < H[1] - .08 * h && Math.abs(x) < .16 * h && z > H[2] + .5 * h) ? 1 : 0;
       PT.paint(x, y, z, w, limb, clamp(tip + (w.s < 1.4 ? .5 : 0), 0, 1), ao, col); if (jaw) { const k = .55; for (let c = 0; c < 3; c++) col[c] += (G.belly[c] * (.35 + .65 * ao) - col[c]) * k * drgS(.2, -.5, ny); } if (mouth) { col[0] = .20 * ao; col[1] = .035 * ao; col[2] = .04 * ao; fine = 1; }
       const thr = limb < .3 ? drgS(PT.hd - 3.6 * P.neck, PT.hd - .6 * P.neck, w.s) * drgS(.1, -.5, w.up) : 0;
-      hide.v([x, y, z], bones, col, null, [fine, Math.max(bel, mouth), onHead || jaw ? .25 : thr]); if (i % 2500 === 2499) yield; }
+      hide.v([x, y, z], bones, col, null, [fine, Math.max(bel, mouth), onHead || jaw ? .05 : thr]); if (i % 2500 === 2499) yield; }
     for (const k of S.idx) hide.ix.push(k + v0); hide.mirror(v0, i0, true); yield; };
   const top = Math.max(H[1], J.wHa[1]) + 1.2, inHead = (x, y, z) => x < .9 * h && (z - H[2]) + (y - H[1]) * .55 > -.16 * h && y > H[1] - .9 * h, box = [[0, -.2, J['tl' + DRG_NT][2] - .4], [J.wHa[0] + .4, top, H[2] + 2 * h]], ch = P.cell * q, hh = P.hcell * q;
   yield* part(prims, ch, box, (x, y, z) => !((z - H[2]) + (y - H[1]) * .55 > -.16 * h + ch * 2.6 && y > H[1] - .9 * h && x < .9 * h));
@@ -299,52 +372,48 @@ function* drgMake(stage, G, q = 1) {
 
   /* horn: dark at the root and paler to the tip, or the other way about */
   const hc = (t, a) => { const k = clamp(t * 1.15 + .05 * Math.sin(a * 3 + t * 30), 0, 1), s = .82 + .18 * Math.sin(t * 70); return [0, 1, 2].map(i => lerp(G.horn[0][i], G.horn[1][i], k) * s); }, ivory = (t) => [.62 - t * .06, .55 - t * .02, .40 + t * .06].map(v => v * (.42 + .58 * drgS(0, .3, t))), nail = t => [0, 1, 2].map(i => lerp(.018, G.horn[1][i] * .55, t * .7));
-  const B = DRG_BI, hd = B.head, both = f => { const v0 = horn.count, i0 = horn.ix.length; f(); horn.mirror(v0, i0, false); }, hs = P.horn, seg = q > 1.4 ? 7 : 12;
+  const B = DRG_BI, hd = B.head, both = f => { const v0 = horn.count, i0 = horn.ix.length; f(); horn.mirror(v0, i0, false); }, hs = P.horn, seg = q > 1.4 ? 7 : 20;
   both(() => {
-    drgHorn(horn, hq(.165, .30, .10), [.34, .55, -1], 1.45 * hs * h, .108 * h * (.5 + .5 * hs), hd, hc, { bend: [-.15, .12, .55], rings: 13, n: q > 1.4 ? 14 : 34, seg: seg + 4, pw: .72 }); // the great horns, swept back and tipped forward
-    drgHorn(horn, hq(.255, .16, .06), [.75, .22, -1], .78 * hs * h, .066 * h * (.5 + .5 * hs), hd, hc, { bend: [-.2, .35, .1], rings: 8, n: 18, seg, pw: .75 }); drgHorn(horn, hq(.285, -.0, .07), [.85, -.18, -1], .5 * hs * h, .05 * h * (.5 + .5 * hs), hd, hc, { bend: [-.1, .3, 0], rings: 5, n: 12, seg, pw: .8 });
-    for (let i = 0; i < 4; i++) drgHorn(horn, hq(.185 + .02 * Math.sin(i), .325 - i * .006, .30 + i * .125), [.35, .8, -.75], (.17 - i * .024) * hs * h, .032 * h * (.6 + .4 * hs), hd, hc, { bend: [0, 0, -.3], n: 6, seg: 7 }); // brow
-    for (let i = 0; i < 5; i++) drgHorn(horn, hq(.235 - i * .012, -.185 - i * .006, .22 + i * .15), [.9, -.35, -.7], (.26 - i * .035) * hs * h, .034 * h * (.6 + .4 * hs), B.jaw, hc, { bend: [0, -.1, -.4], n: 7, seg: 7 }); // along the jaw
-    for (let i = 0; i < 3; i++) drgHorn(horn, hq(.03 + i * .006, -.29, 1.24 - i * .13), [.12, -1, -.5], (.17 - i * .03) * hs * h, .028 * h * (.6 + .4 * hs), B.jaw, hc, { bend: [0, 0, -.5], n: 6, seg: 7 }); // beard
-    /* teeth: small ones packed between the big, longest near the front */
-    const tk = P.tooth, up = i => { const t = i / 12; return hq(lerp(.208, .095, Math.pow(t, .9)), -.125, .60 + t * .84); }, lo = i => { const t = i / 11; return hq(lerp(.168, .068, Math.pow(t, .9)), -.175, .6 + t * .75); };
-    for (let i = 0; i < 13; i++) { const f = i === 10 || i === 11 ? 1.9 : i === 5 ? 1.35 : .75 + .25 * Math.sin(i * 2.3); drgHorn(horn, up(i), [.10, -1, -.05], .105 * f * tk * h, .022 * Math.sqrt(f) * h * (.5 + .5 * tk), hd, ivory, { bend: [-.1, 0, -.45], n: 6, seg: 7, pw: .7 }); }
-    for (let i = 0; i < 12; i++) { const f = i === 10 ? 1.7 : i === 6 ? 1.25 : .7 + .25 * Math.sin(i * 1.9); drgHorn(horn, lo(i), [.10, 1, -.05], .095 * f * tk * h, .020 * Math.sqrt(f) * h * (.5 + .5 * tk), B.jaw, ivory, { bend: [-.1, 0, -.4], n: 6, seg: 7, pw: .7 }); }
-    for (const [p, a, f, l] of P.toes) { const c = P.claw * P.lr; drgHorn(horn, [p[0], p[1] + .02 * c, p[2]], [Math.sin(a), .28, Math.cos(a)], .36 * c * (f === 'hand' ? .88 : 1), .072 * c, drgBi(f), nail, { bend: [0, -1.35, 0], n: 12, seg: 9, sink: .9, pw: .62 });  }
-    drgHorn(horn, J.wHa, [.25, .5, 1], .5 * P.wing * (.6 + .4 * P.claw), .07 * P.wing, drgBi('wHa'), nail, { bend: [.3, -.9, 0], n: 12, seg: 9, pw: .65 }); // the hook at the wrist of the wing
+    drgHorn(horn, hq(.165, .30, .10), [.34, .55, -1], 1.45 * hs * h, .108 * h * (.5 + .5 * hs), hd, hc, { bend: [-.15, .12, .55], rings: 13, n: q > 1.4 ? 14 : 90, seg: seg + 6, pw: .72 }); // the great horns, swept back and tipped forward
+    drgHorn(horn, hq(.255, .16, .06), [.75, .22, -1], .78 * hs * h, .066 * h * (.5 + .5 * hs), hd, hc, { bend: [-.2, .35, .1], rings: 8, n: q > 1.4 ? 16 : 50, seg, pw: .75 }); drgHorn(horn, hq(.285, -.0, .07), [.85, -.18, -1], .5 * hs * h, .05 * h * (.5 + .5 * hs), hd, hc, { bend: [-.1, .3, 0], rings: 5, n: q > 1.4 ? 12 : 34, seg, pw: .8 });
+    for (let i = 0; i < 4; i++) drgHorn(horn, hq(.185 + .02 * Math.sin(i), .325 - i * .006, .30 + i * .125), [.35, .8, -.75], (.17 - i * .024) * hs * h, .032 * h * (.6 + .4 * hs), hd, hc, { bend: [0, 0, -.3], n: q > 1.4 ? 6 : 14, seg: q > 1.4 ? 7 : 12 }); // brow
+    for (let i = 0; i < 5; i++) drgHorn(horn, hq(.235 - i * .012, -.185 - i * .006, .22 + i * .15), [.9, -.35, -.7], (.26 - i * .035) * hs * h, .034 * h * (.6 + .4 * hs), B.jaw, hc, { bend: [0, -.1, -.4], n: q > 1.4 ? 7 : 16, seg: q > 1.4 ? 7 : 12 }); // along the jaw
+    for (let i = 0; i < 3; i++) drgHorn(horn, hq(.03 + i * .006, -.29, 1.24 - i * .13), [.12, -1, -.5], (.17 - i * .03) * hs * h, .028 * h * (.6 + .4 * hs), B.jaw, hc, { bend: [0, 0, -.5], n: q > 1.4 ? 6 : 14, seg: q > 1.4 ? 7 : 12 }); // beard
+    for (const [p, a, f, l] of P.toes) { const c = P.claw * P.lr; drgHorn(horn, [p[0], p[1] + .02 * c, p[2]], [Math.sin(a), .42, Math.cos(a)], .42 * c * (f === 'hand' ? .88 : 1), .066 * c, drgBi(f), nail, { bend: [0, -1.75, 0], n: q > 1.4 ? 12 : 26, seg: q > 1.4 ? 9 : 20, sink: .5, pw: .66, sb: .78, keel: .14 });  }
+    drgHorn(horn, J.wHa, [.25, .5, 1], .5 * P.wing * (.6 + .4 * P.claw), .07 * P.wing, drgBi('wHa'), nail, { bend: [.3, -.9, 0], n: q > 1.4 ? 12 : 24, seg: q > 1.4 ? 9 : 18, pw: .65, sb: .8, keel: .12 }); // the hook at the wrist of the wing
     /* a double row of small studs either side of the spine */
-    if (hs > .4) for (let i = 0; i < 26; i++) { const s = lerp(2.4, PT.hd - .5, i / 25), a = PT.at(s), n = new THREE.Vector3(0, a.t.z, -a.t.y), rr0 = drgTop(prims, a.p, [.42, n.y * .9, n.z * .9]); if (rr0) drgHorn(horn, rr0, [.42, n.y, n.z - .5], .13 * hs * (.6 + .4 * Math.sin(i / 25 * Math.PI)), .045, drgNear(PT, J, s), hc, { n: 5, seg: 6, bend: [0, 0, -.5] }); }
+    if (hs > .4) for (let i = 0; i < 26; i++) { const s = lerp(2.4, PT.hd - .5, i / 25), a = PT.at(s), n = new THREE.Vector3(0, a.t.z, -a.t.y), rr0 = drgTop(prims, a.p, [.42, n.y * .9, n.z * .9]); if (rr0) drgHorn(horn, rr0, [.42, n.y, n.z - .5], .13 * hs * (.6 + .4 * Math.sin(i / 25 * Math.PI)), .045, drgNear(PT, J, s), hc, { n: q > 1.4 ? 5 : 9, seg: q > 1.4 ? 6 : 10, bend: [0, 0, -.5] }); }
   });
-  drgHorn(horn, hq(0, .135, 1.34), [0, 1, -.35], .20 * hs * h, .045 * h * (.5 + .5 * hs), hd, hc, { bend: [0, 0, -.8], rings: 3, n: 9, seg }); // nose horn
-  for (let i = 0; i < 4; i++) drgHorn(horn, hq(0, .235 - i * .022, .56 + i * .17), [0, .8, -1], (.12 - i * .014) * hs * h, .028 * h, hd, hc, { n: 5, seg: 7, sb: .6 });
+  /* teeth: small ones packed between the big, longest near the front */
+  { const v0 = flesh.count, i0 = flesh.ix.length;
+    const tk = P.tooth, up = i => { const t = i / 12; return hq(lerp(.208, .095, Math.pow(t, .9)), -.125, .60 + t * .84); }, lo = i => { const t = i / 11; return hq(lerp(.168, .068, Math.pow(t, .9)), -.175, .6 + t * .75); };
+    for (let i = 0; i < 13; i++) { const f = i === 10 || i === 11 ? 1.9 : i === 5 ? 1.35 : .75 + .25 * Math.sin(i * 2.3); drgHorn(flesh, up(i), [.10, -1, -.05], .150 * f * tk * h, .026 * Math.sqrt(f) * h * (.5 + .5 * tk), hd, ivory, { bend: [-.1, 0, -.45], n: q > 1.4 ? 6 : 14, seg: q > 1.4 ? 7 : 12, pw: 1 }); }
+    for (let i = 0; i < 12; i++) { const f = i === 10 ? 1.7 : i === 6 ? 1.25 : .7 + .25 * Math.sin(i * 1.9); drgHorn(flesh, lo(i), [.10, 1, -.05], .125 * f * tk * h, .024 * Math.sqrt(f) * h * (.5 + .5 * tk), B.jaw, ivory, { bend: [-.1, 0, -.4], n: q > 1.4 ? 6 : 14, seg: q > 1.4 ? 7 : 12, pw: 1 }); }
+    flesh.mirror(v0, i0, false); }
+  drgHorn(horn, hq(0, .135, 1.34), [0, 1, -.35], .20 * hs * h, .045 * h * (.5 + .5 * hs), hd, hc, { bend: [0, 0, -.8], rings: 3, n: q > 1.4 ? 9 : 24, seg }); // nose horn
+  for (let i = 0; i < 4; i++) drgHorn(horn, hq(0, .235 - i * .022, .56 + i * .17), [0, .8, -1], (.12 - i * .014) * hs * h, .028 * h, hd, hc, { n: q > 1.4 ? 5 : 12, seg: q > 1.4 ? 7 : 12, sb: .6 });
   yield;
   /* the crest: blades down the whole length of the spine, tallest over the shoulders and thinning out along the tail */
   { const step = .34 * Math.pow(P.bl, .8), n = Math.floor((PT.len - 1.4 * h - .5) / step); for (let i = 0; i <= n; i++) { const s = .5 + i * step, a = PT.at(s), k = s / PT.hd, sz = P.spike * (.13 + .40 * drgS(.0, .55, k) * (1 - .38 * drgS(.72, 1.02, k)) + (i % 2 ? 0 : .07)), nn = [0, a.t.z, -a.t.y], tp = drgTop(prims, a.p, nn); if (!tp || s > PT.hd - .1) continue;
-      drgHorn(horn, tp, [0, nn[1] - a.t.y * .75, nn[2] - a.t.z * .75], sz * 1.35, sz * .30, drgNear(PT, J, s), hc, { bend: [0, a.t.y * -.4 - .1, -a.t.z * .75], n: q > 1.4 ? 7 : 12, seg: seg - 2, sb: .26, sink: .5, pw: .85, up: [0, a.t.y, a.t.z] }); } }
+      drgHorn(horn, tp, [0, nn[1] - a.t.y * .75, nn[2] - a.t.z * .75], sz * 1.35, sz * .30, drgNear(PT, J, s), hc, { bend: [0, a.t.y * -.4 - .1, -a.t.z * .75], n: q > 1.4 ? 7 : 24, seg: seg - 1, sb: .26, sink: 1.5, pw: .85, up: [0, a.t.y, a.t.z] }); } }
   /* the blade at the end of the tail */
-  { const T = J['tl' + DRG_NT], b = B['tl' + (DRG_NT - 1)], w = P.body * P.tail * (.45 + .55 * P.spike); drgHorn(horn, [T[0], T[1], T[2] + .1], [0, 0, -1], 1.15 * w, .075 * w, b, hc, { n: 12, seg: 8, pw: .9 }); both(() => { for (const [z, l, r] of [[.05, .82, .055], [-.28, .62, .045], [-.52, .4, .035]]) drgHorn(horn, [.02, T[1], T[2] + z * w], [.82, .06, -.75], l * w, r * w, b, hc, { bend: [-.55, 0, -.5], n: 12, seg: 8 }); }); }
+  { const T = J['tl' + DRG_NT], b = B['tl' + (DRG_NT - 1)], w = P.body * P.tail * (.45 + .55 * P.spike); drgHorn(horn, [T[0], T[1], T[2] + .1], [0, 0, -1], 1.15 * w, .075 * w, b, hc, { n: q > 1.4 ? 12 : 24, seg: q > 1.4 ? 8 : 14, pw: .9 }); both(() => { for (const [z, l, r] of [[.05, .82, .055], [-.28, .62, .045], [-.52, .4, .035]]) drgHorn(horn, [.02, T[1], T[2] + z * w], [.82, .06, -.75], l * w, r * w, b, hc, { bend: [-.55, 0, -.5], n: q > 1.4 ? 12 : 24, seg: q > 1.4 ? 8 : 14 }); }); }
   yield;
 
   /* fingers of the wing: bone under tight skin, swollen at the joint */
   const w = P.wing, wv = hide.count, wi = hide.ix.length, fp = (i, t) => { const a = J['f' + i + 'a'], b = J['f' + i + 'b'], c = J['f' + i + 't']; const u = 1 - t, m = [0, 1, 2].map(k => 2 * b[k] - .5 * (a[k] + c[k])); return [0, 1, 2].map(k => u * u * a[k] + 2 * u * t * m[k] + t * t * c[k]); }, fb = (i, t) => { const k = drgS(.38, .56, t); return [[drgBi('f' + i + 'a'), 1 - k], [drgBi('f' + i + 'b'), k]]; };
-  for (let i = 0; i < 4; i++) { const pts = []; for (let k = 0; k <= 40; k++) pts.push(fp(i, k / 40)); drgLoft(hide, pts, t => w * (lerp(.085, .016, Math.pow(t, .8)) + .032 * Math.exp(-(((t - .47) / .045) ** 2)) + .02 * Math.exp(-(((t - .02) / .06) ** 2))), q > 1.4 ? 6 : 10, t => fb(i, t), (t) => [0, 1, 2].map(k => lerp(G.main[k], G.back[k], .35 + .6 * t) * .9), { d: () => [1, .35, 0] }); }
+  for (let i = 0; i < 4; i++) { const pts = []; for (let k = 0; k <= 64; k++) pts.push(fp(i, k / 64)); drgLoft(hide, pts, t => w * (lerp(.085, .016, Math.pow(t, .8)) + .032 * Math.exp(-(((t - .47) / .045) ** 2)) + .02 * Math.exp(-(((t - .02) / .06) ** 2))), q > 1.4 ? 6 : 16, t => fb(i, t), (t) => [0, 1, 2].map(k => lerp(G.main[k], G.back[k], .35 + .6 * t) * .9), { d: () => [1, .35, 0] }); }
   hide.mirror(wv, wi, false);
   /* the sails between them. aD.x: how free the skin is to belly out, aD.y: thickness (it is thick by the bone, and lets less light through) */
-  const NU = q > 1.4 ? 18 : 34, NV = q > 1.4 ? 9 : 18, wv0 = wing.count, wi0 = wing.ix.length, mc = (u, v, x, y, z) => { const n = drgFbm(x * .9 + G.seed % 53, y, z * .9), e = Math.min(v, 1 - v), k = .85 + .5 * n; const o = [0, 1, 2].map(i => lerp(G.mem[i], G.back[i], .62 * Math.exp(-e * 16) + .35 * drgS(.7, 1, u)) * k); if (G.pat === 0 || G.pat === 1) { const s = drgS(.3, .55, Math.sin(u * 15 + n * 3)) * .4; for (let i = 0; i < 3; i++) o[i] = lerp(o[i], G.back[i] * 1.4, s); } return o; };
+  const NU = q > 1.4 ? 18 : 64, NV = q > 1.4 ? 9 : 30, wv0 = wing.count, wi0 = wing.ix.length, mc = (u, v, x, y, z) => { const n = drgFbm(x * .9 + G.seed % 53, y, z * .9), e = Math.min(v, 1 - v), k = .85 + .5 * n; const o = [0, 1, 2].map(i => lerp(G.mem[i], G.back[i], .62 * Math.exp(-e * 16) + .35 * drgS(.7, 1, u)) * k); if (G.pat === 0 || G.pat === 1) { const s = drgS(.3, .55, Math.sin(u * 15 + n * 3)) * .4; for (let i = 0; i < 3; i++) o[i] = lerp(o[i], G.back[i] * 1.4, s); } return o; };
   const sail = (nu, nv, pt, bn, free) => { const v0 = wing.count; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, p = pt(u, v); wing.v(p, bn(u, v), mc(u, v, ...p), [v, u], [free(u, v), Math.exp(-Math.min(v, 1 - v) * 18), 0]); } for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = v0 + i * (nv + 1) + j, b = a + 1, c = a + nv + 1, d = c + 1; wing.ix.push(a, b, c, b, d, c); } };
   const jag = (v, s) => .17 * Math.pow(Math.sin(Math.PI * v), .8) + .012 * Math.sin(v * 31 + s) + .008 * Math.sin(v * 67 + s * 2);
   for (let f = 0; f < 3; f++) sail(NU, NV, (u, v) => { const t = Math.min(1, u * (1 - jag(v, f))); return drgMix(fp(f, t), fp(f + 1, t), v); }, (u, v) => { const t = u * (1 - jag(v, f)); return fb(f, t).map(b => [b[0], b[1] * (1 - v)]).concat(fb(f + 1, t).map(b => [b[0], b[1] * v])); }, (u, v) => Math.sin(Math.PI * v) * Math.min(1, u * 2) * .5 * w);
-  /* from the last finger to the flank, hung from the arm */
-  { const armP = v => v < .5 ? drgMix(J.wHa, J.wFo, v * 2) : drgMix(J.wFo, [J.wUp[0] + .1, J.wUp[1], J.wUp[2] - .1], v * 2 - 1), fl = u => [lerp(J.wUp[0] + .1, .40 * P.body, u), lerp(J.wUp[1], J.yb + .46 * P.body, drgS(0, .4, u)), lerp(J.wUp[2] - .1, -1.75 * P.bl, u)], tipF = fp(3, 1), hip = fl(1);
-    sail(NU, NV * 2, (u, v) => { const t = u * (1 - 1.25 * jag(v, 5)), top = armP(v), bot = drgMix(tipF, hip, v), L = fp(3, t), Rr = fl(t), c = drgMix(drgMix(J.wHa, armP(1), v), bot, t); return [0, 1, 2].map(k => drgMix(top, bot, t)[k] + drgMix(L, Rr, v)[k] - c[k]); },
-      (u, v) => { const t = u * (1 - 1.25 * jag(v, 5)), top = Math.pow(1 - t, 2.2), o = [[v < .5 ? drgBi('wFo') : drgBi('wUp'), top * Math.min(1, Math.abs(v - .5) * 6 + .5)], [v < .5 ? drgBi('wUp') : drgBi('wFo'), top * Math.max(0, .5 - Math.abs(v - .5) * 6)]]; const r = 1 - top, k = drgS(.0, 1, v); for (const b of fb(3, t)) o.push([b[0], b[1] * r * (1 - k)]); const bz = drgS(.25, .85, t); o.push([B.chest, r * k * (1 - bz)], [B.spine, r * k * bz * .5], [B.hips, r * k * bz * .5]); return o; }, (u, v) => Math.sin(Math.PI * v) * Math.min(1, u * 1.6) * .7 * w); }
-  /* the small sail in front of the elbow */
-  sail(8, NV * 2, (u, v) => { const a = v < .5 ? drgMix(J.wUp, J.wFo, v * 2) : drgMix(J.wFo, J.wHa, v * 2 - 1), f = drgMix([J.wUp[0], J.wUp[1] - .02, J.wUp[2] + .1 * w], J.wHa, v); f[2] -= Math.sin(v * Math.PI) * .24 * w; return drgMix(a, f, u); }, (u, v) => { const k = drgS(.35, .65, v); return [[drgBi('wUp'), 1 - k], [drgBi('wFo'), k]]; }, (u, v) => u * Math.sin(Math.PI * v) * .16 * w);
   wing.mirror(wv0, wi0, false);
   /* fans of skin behind the cheeks */
   { const v0 = wing.count, i0 = wing.ix.length, k = P.frill * h, c = hq(.24, .02, .02), R0 = 5, sp = i => { const a = lerp(.95, -.75, i / (R0 - 1)), l = (.62 - .09 * Math.abs(i - 1.6)) * k; return [c[0] + .30 * l + .02, c[1] + Math.sin(a) * l, c[2] - Math.cos(a) * l * .85]; };
     for (let i = 0; i < R0 - 1; i++) { const a = sp(i), b = sp(i + 1); sail(7, 7, (u, v) => { const t = u * (1 - .22 * Math.sin(Math.PI * v)); return drgMix(c, drgMix(a, b, v), t); }, () => [[hd, 1]], () => 0); } wing.mirror(v0, i0, false);
-    both(() => { for (let i = 0; i < R0; i++) { const a = sp(i); drgHorn(horn, c, [a[0] - c[0], a[1] - c[1], a[2] - c[2]], Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]) * 1.04, .02 * k + .008, hd, hc, { n: 8, seg: 6 }); } }); }
+    both(() => { for (let i = 0; i < R0; i++) { const a = sp(i); drgHorn(horn, c, [a[0] - c[0], a[1] - c[1], a[2] - c[2]], Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]) * 1.04, .02 * k + .008, hd, hc, { n: q > 1.4 ? 8 : 16, seg: q > 1.4 ? 6 : 10 }); } }); }
   yield;
   /* tongue: long, grooved and forked */
   { const c = t => [.34 - t * .12, .045, .06 + t * .02], j = [[B.jaw, 1]]; const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push(hq(0, -.175 + .035 * Math.sin(t * 3), .42 + t * .72)); } drgLoft(flesh, pts, t => .07 * h * Math.pow(1 - t * .72, .8), 12, () => j, c, { sn: .36 }); const v0 = flesh.count, i0 = flesh.ix.length; drgLoft(flesh, [[.018, -.146, 1.12], [.03, -.142, 1.2], [.048, -.142, 1.28], [.07, -.15, 1.34]].map(p => hq(...p)), t => .021 * h * (1 - t * .9), 8, () => j, c, { sn: .6 }); flesh.mirror(v0, i0, false); }
@@ -353,15 +422,33 @@ function* drgMake(stage, G, q = 1) {
   const bones = DRG_B.map(([n]) => { const b = new THREE.Bone(); b.name = n; return b; }), side = /^(.*?)(L|R)$/, bp = DRG_B.map(([n]) => { const m = side.exec(n), k = J[n] || J[m[1]]; return m && m[2] === 'R' ? [-k[0], k[1], k[2]] : k; });
   DRG_B.forEach(([, p], i) => { if (p) { const j = DRG_BI[p]; bones[j].add(bones[i]); bones[i].position.set(bp[i][0] - bp[j][0], bp[i][1] - bp[j][1], bp[i][2] - bp[j][2]); } else bones[i].position.set(...bp[i]); });
   const g = new THREE.Group(); g.add(bones[0]); g.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones), add = (G, mat, sh = true) => { const geo = G.build(); yieldTris += G.ix.length / 3; const m = new THREE.SkinnedMesh(geo, mat); m.bind(skel, new THREE.Matrix4()); m.castShadow = sh; m.receiveShadow = true; m.frustumCulled = false; g.add(m); return m; }; let yieldTris = 0;
-  const M = { hide: drgHide(P, U), horn: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .38, metalness: .05 }), wing: drgWingMat(U), flesh: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .25 }) };
+  P.J = J; const M = { hide: drgHide(P, U), horn: drgHornMat(), wing: drgWingMat(U), flesh: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .16 }) };
   add(hide, M.hide); yield; add(horn, M.horn); add(wing, M.wing); add(flesh, M.flesh, false); yield;
   /* eyes, with lids that close */
-  const em = new THREE.MeshStandardMaterial({ map: drgEyeTex(G), roughness: .06, metalness: 0, emissive: 0xffffff, emissiveIntensity: .35 }); em.emissiveMap = em.map; const eyes = [], eg = new THREE.SphereGeometry(P.eyeR, 28, 20), lg = new THREE.SphereGeometry(P.eyeR * 1.07, 22, 12, 0, TAU, 0, Math.PI * .5), lm = new THREE.MeshStandardMaterial({ color: new THREE.Color(...G.main).lerp(new THREE.Color(...G.back), .75).multiplyScalar(.8), roughness: .5, side: THREE.DoubleSide });
-  for (const s of [1, -1]) { const e = new THREE.Group(); e.position.set(s * P.eyeAt[0], P.eyeAt[1] - H[1], P.eyeAt[2] - H[2]); const ball = new THREE.Mesh(eg, em), piv = new THREE.Group(); ball.rotation.y = s * 1.08; e.add(ball); const lid = new THREE.Mesh(lg, lm); piv.add(lid); piv.rotation.y = s * 1.08; e.add(piv); lid.rotation.x = -.42; lid.rotation.z = -s * .22; bones[hd].add(e); eyes.push({ ball, lid, s, y0: ball.rotation.y }); }
+  const em = drgEyeMat(G, U), eyes = [], eg = new THREE.SphereGeometry(P.eyeR, 48, 36), ER = P.eyeR; eg.rotateX(Math.PI / 2); /* the finest part of the ball looks out */
+  /* a lid is a thick fold: an outer skin, a rolled edge and an inner face, scaled like the rest of the hide */
+  const lidGeo = (() => { const g = new DrgGeo(), nu = 40, prof = []; for (let i = 0; i <= 14; i++) { const t = i / 14; prof.push([1.085 + .05 * Math.sin(t * Math.PI) + .055 * drgS(.72, .96, t), t * Math.PI * .5]); } prof.push([1.115, Math.PI * .5 + .05], [1.07, Math.PI * .5 + .07], [1.03, Math.PI * .5 + .02], [1.02, Math.PI * .36]); const c0 = drgMix(G.main, G.back, .72), v0 = 0;
+    for (let i = 0; i < prof.length; i++) for (let j = 0; j <= nu; j++) { const [r, th] = prof[i], a = j / nu * TAU, wr = 1 + .012 * Math.sin(th * 16) * (th > .5 ? 1 : 0), k = i > 14 ? .35 : .62 + .4 * Math.sin(th * 14) * .25; g.v([Math.sin(th) * Math.sin(a) * r * wr * ER, Math.cos(th) * r * wr * ER, Math.sin(th) * Math.cos(a) * r * wr * ER], [[0, 1]], c0.map(v => v * k), null, [1, .25, .2]); }
+    for (let i = 0; i < prof.length - 1; i++) for (let j = 0; j < nu; j++) { const a = v0 + i * (nu + 1) + j, b = a + 1, c = a + nu + 1, d = c + 1; g.ix.push(a, c, b, b, c, d); } const o = g.build(); o.deleteAttribute('skinIndex'); o.deleteAttribute('skinWeight'); return o; })();
+  for (const s of [1, -1]) { const e = new THREE.Group(); e.position.set(s * P.eyeAt[0], P.eyeAt[1] - H[1], P.eyeAt[2] - H[2]); const ball = new THREE.Mesh(eg, em), piv = new THREE.Group(); ball.rotation.y = s * 1.08; e.add(ball); const lid = new THREE.Mesh(lidGeo, M.hide), low = new THREE.Mesh(lidGeo, M.hide); lid.receiveShadow = low.receiveShadow = true; piv.add(lid, low); piv.rotation.y = s * 1.08; e.add(piv); lid.rotation.x = -.42; lid.rotation.z = -s * .22; low.rotation.set(3.7, 0, s * .1); bones[hd].add(e); eyes.push({ ball, lid, low, s, y0: ball.rotation.y }); yieldTris += (lidGeo.index.count * 2 + eg.index.count) / 3; }
+  const hang = drgHang(P, J, G, M.wing, q, mc, fp); for (const m of hang.m) { g.add(m); yieldTris += m.geometry.index.count / 3; }
   const mouth = new THREE.Object3D(); mouth.position.set(0, -.15 * h, (.55 + .82 * sn) * h); bones[hd].add(mouth);
   const bind = Object.fromEntries(DRG_B.map(([n], i) => [n, new THREE.Vector3(...bp[i])])), tipV = {}; for (const s of ['L', 'R']) for (let i = 0; i < 4; i++) { const t = J['f' + i + 't']; tipV['f' + i + s] = new THREE.Vector3(s === 'L' ? t[0] : -t[0], t[1], t[2]); }
-  g.userData = { stage, P, J, G, U, M, bones: Object.fromEntries(DRG_B.map(([n], i) => [n, bones[i]])), bind, tipV, eyes, mouth, tris: yieldTris, skel };
+  g.userData = { stage, P, J, G, U, M, bones: Object.fromEntries(DRG_B.map(([n], i) => [n, bones[i]])), bind, tipV, eyes, hang, mouth, tris: yieldTris, skel };
   return g;
+}
+/* the skin from the last finger to the flank, and the web in the crook of the elbow. Bones cannot carry these well: when the wing shuts they have to gather up, not crumple.
+   So each frame they are stretched afresh between the arm, the finger and the body, wherever those have got to, with folds that deepen as the wing closes */
+function drgHang(P, J, G, mat, q, mc, fp) {
+  const NU = q > 2 ? 10 : q > 1.4 ? 16 : 40, NV = q > 2 ? 12 : q > 1.4 ? 20 : 48, EU = q > 1.4 ? 4 : 10, w = P.wing, n = (NU + 1) * (NV + 1) + (EU + 1) * (NV + 1), out = [], jag = v => 1.25 * (.17 * Math.pow(Math.sin(Math.PI * v), .8) + .012 * Math.sin(v * 31 + 5) + .008 * Math.sin(v * 67 + 10));
+  for (const s of ['L', 'R']) { const g = new THREE.BufferGeometry(), c = new Float32Array(n * 3), uv = new Float32Array(n * 2), d = new Float32Array(n * 3), ix = []; let k = 0;
+    const put = (u, v, th) => { const x = mc(u, v, v * 3 + 7, 1, u * 3); c.set(x, k * 3); uv[k * 2] = v; uv[k * 2 + 1] = u; d[k * 3 + 1] = th; k++; };
+    for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) put(i / NU, j / NV, Math.exp(-Math.min(j / NV, 1 - j / NV) * 18)); for (let i = 0; i <= EU; i++) for (let j = 0; j <= NV; j++) put(i / EU, j / NV, .4);
+    const grid = (o, a) => { for (let i = 0; i < a; i++) for (let j = 0; j < NV; j++) { const p = o + i * (NV + 1) + j, b = p + 1, e = p + NV + 1, f = e + 1; if (s === 'L') ix.push(p, b, e, b, f, e); else ix.push(p, e, b, b, e, f); } }; grid(0, NU); grid((NU + 1) * (NV + 1), EU);
+    for (const [a, v, z] of [['position', new Float32Array(n * 3), 3], ['normal', new Float32Array(n * 3), 3], ['color', c, 3], ['uv', uv, 2], ['aD', d, 3]]) g.setAttribute(a, new THREE.BufferAttribute(v, z)); g.setIndex(ix); g.attributes.position.usage = g.attributes.normal.usage = THREE.DynamicDrawUsage;
+    const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; out.push(m); }
+  const T = new Float32Array(NU * NV + NU + NV + 1); for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) T[i * (NV + 1) + j] = i / NU * (1 - jag(j / NV));
+  return { m: out, NU, NV, EU, T, w };
 }
 /* the point where a ray from the spine comes out through the hide, so horns and spines are rooted in it */
 function drgTop(prims, p, d) { const l = Math.hypot(...d); d = d.map(v => v / l); if (drgF(prims, ...p) > .05) return null; let t = 0; for (let i = 0; i < 60; i++) { const v = drgF(prims, p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t); if (v > -.002) break; t += Math.max(.008, -v * .7); if (t > 2.5) return null; } return [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t]; }
