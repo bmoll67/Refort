@@ -7044,7 +7044,7 @@ addEventListener('keydown', e => {
 $('#mDevW').addEventListener('input', () => { DEV.wave = clamp(Math.round(+$('#mDevW').value || 1), 1, 999); try { localStorage.setItem('refort.devWave', DEV.wave); } catch (e) { } $('#mPlay').textContent = `Defend the cliffs from wave ${DEV.wave}`; });
 $('#mDevOff').onclick = devOff;
 $('#mTree').onclick = () => { AU.init(); AU.ui(); openTree('menu'); };
-const VERSION = '6.0';
+const VERSION = '6.01';
 /* The notes that were held back for V3. They went out in the 3.0 entry of the update log; kept here as the dated record. */
 const V3_NOTES = [
   { t: '19 Dec 2026, 22:43', title: 'Torpedo support retired', items: ['The Torpedo support is gone from the support bar and the skill tree. Skill points spent on it are handed back, and the supports after it move up one key.'] },
@@ -7059,6 +7059,7 @@ const V3_NOTES = [
   { t: '19 Dec 2026, 23:09', title: 'Frame rate counter fixed', items: ['The counter is now measured against the real clock. It could never read below 20 fps before and read high whenever frames ran long. It also shows the average frame time, and turns amber under 50 fps and red under 30.'] },
 ];
 const CHANGELOG = [
+  {"v": "6.01", "t": "25 Dec 2026, 19:16", "title": "Full screen", "items": ["A Full screen button on the main menu and the pause menu. Press it again to go back", "iPhones do not allow web games to go full screen, so the button says so there"]},
   {"v": "6.0", "t": "23 Dec 2026, 01:27", "title": "The rolling sea", "items": ["The sea now rolls in from the Channel, rises, breaks on the shore and rocks the boats. Weather and seasons change the swell. If your device struggles it moves to a calmer sea, and you can choose either in Settings", "A pet dragon. From wave 2 a glowing egg can drift in: click or tap it to claim it, feed it once a round, and after eight rounds it hatches. It grows by eating the gulls you shoot, and once full grown it burns boats and drops them on each other. It is yours for good, even after a lost run", "The skill tree starts small and opens up as you unlock skills, instead of showing all 434 at once. Everything you already own is kept", "All 26 forts have been remodelled, from the clifftop camp to the Eternal Refort, with proper battlements, gatehouses, arrow loops, slate roofs, stone bastions and gun batteries built into the cliff", "New high-resolution stone, brick, timber and metal, with moss, rain streaks, soft shadows in the corners, and snow or a wet shine when the weather turns", "Every main gun and turret has a new position on a raised gun drum, so they no longer cut through walls or each other, and they fire over the battlements", "Turrets now go for a boat they can hit cleanly before one hidden behind a wall or under the cliff", "Extra main guns have their own stone towers"]},
   {"v": "4.11", "t": "22 Dec 2026, 19:40", "title": "How to play", "items": ["New players now get a guide laid over their first game: picking a hero and a gun, firing, winning the wave, the skill tree, the Quartermaster and going back out for wave 2", "Nothing is paused or blocked by it, and it moves on by itself as you play. Skip it at any time", "Replay it whenever you like from How to play on the main menu", "The What's new panel and the tips during a run now fade away by themselves, so you no longer have to close them"]},
   {"v": "4.10", "t": "22 Dec 2026, 18:39", "title": "The icebreaker", "items": ["About half of all Flash freezes now bring an icebreaker, which cuts a channel across the frozen bay", "It drops shipping containers as it goes: click or tap them to pick them up before they sink"]},
@@ -11365,7 +11366,7 @@ for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if ($('#bug').c
 Object.assign(window.REFORT, { openBug, bugInfo });
 
 // leaderboard snapshot, written by tools/lb_pull.py from the published Google Sheet at build time
-var LB_DATA = {"at": "23 Dec 2026, 01:27", "rows": [{"name": "Jon Paul", "wave": 6967, "sunk": 953100000, "ver": "4.01"}, {"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
+var LB_DATA = {"at": "25 Dec 2026, 19:17", "rows": [{"name": "Jon Paul", "wave": 6967, "sunk": 953100000, "ver": "4.01"}, {"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
 
 // ================= leaderboard =================
 // The player's name is asked once on the first screen (optional), can be set later from the HUD reminder, and the
@@ -17012,6 +17013,26 @@ setInterval(gdTick, 100);
 { const b = document.createElement('button'), at = document.querySelector('#mLog'); b.className = 'btn2'; b.id = 'mGuide'; b.textContent = 'How to play'; b.onclick = () => { AU.init(); AU.ui(); gdStart(true); }; if (at) at.parentNode.insertBefore(b, at); }
 document.querySelector('#arms').addEventListener('click', e => { if (e.target.closest('.hero')) GD.heroHit = 1; });
 Object.assign(window.REFORT, { gameOver, openShop, persist, GD, GD_L, gdStart, gdStop, gdTick });
+
+/* ================= Full screen =================
+   A button on the main menu and the pause menu. The whole page goes full screen, not just the canvas, so every panel comes with it. */
+const FULL = { b: [], t: 0 };
+const fullEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+function fullLabel() { const t = fullEl() ? 'Exit full screen' : 'Full screen'; for (const b of FULL.b) { b.textContent = t; b.setAttribute('aria-pressed', !!fullEl()); } }
+/* some places do not allow it: iPhones, and pages shown inside another site without permission */
+function fullNo() { clearTimeout(FULL.t); for (const b of FULL.b) b.textContent = /iPhone|iPod/.test(navigator.userAgent) ? 'Not available on iPhone' : 'Not available here'; FULL.t = setTimeout(fullLabel, 2600); }
+function fullToggle() {
+  const d = document, r = d.documentElement;
+  try {
+    if (fullEl()) { const p = (d.exitFullscreen || d.webkitExitFullscreen).call(d); if (p && p.catch) p.catch(() => { }); return; }
+    const f = r.requestFullscreen || r.webkitRequestFullscreen; if (!f || (d.fullscreenEnabled === false && !d.webkitFullscreenEnabled)) { fullNo(); return; }
+    const p = f.call(r, { navigationUI: 'hide' }); if (p && p.then) p.then(() => { fullLabel(); /* where the browser allows it, Esc still pauses the game and holding it leaves full screen */ try { const k = navigator.keyboard; if (k && k.lock) k.lock(['Escape']).catch(() => { }); } catch (_) { } }, fullNo);
+  } catch (_) { fullNo(); }
+}
+for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { clearTimeout(FULL.t); fullLabel(); if (!fullEl()) try { navigator.keyboard.unlock(); } catch (_) { } resize(); setTimeout(resize, 250); });
+for (const [id, at] of [['mFull', '#mSet'], ['pFull', '#pSet']]) { const a = $(at); if (!a) continue; const b = document.createElement('button'); b.className = 'btn2'; b.id = id; b.onclick = e => { e.stopPropagation(); AU.init(); AU.ui(); fullToggle(); }; a.after(b); FULL.b.push(b); }
+fullLabel();
+Object.assign(window.REFORT, { FULL, fullToggle });
 
 /* ================= V5 "Friends in the mist" (dev only): sea stacks =================
    The first step towards multiplayer. Each friend who joins will bring a sea stack: a pillar of chalk that rises out of the water
