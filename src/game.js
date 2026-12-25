@@ -2849,7 +2849,7 @@ addEventListener('keydown', e => {
 $('#mDevW').addEventListener('input', () => { DEV.wave = clamp(Math.round(+$('#mDevW').value || 1), 1, 999); try { localStorage.setItem('refort.devWave', DEV.wave); } catch (e) { } $('#mPlay').textContent = `Defend the cliffs from wave ${DEV.wave}`; });
 $('#mDevOff').onclick = devOff;
 $('#mTree').onclick = () => { AU.init(); AU.ui(); openTree('menu'); };
-const VERSION = '6.01';
+const VERSION = '6.02';
 /* The notes that were held back for V3. They went out in the 3.0 entry of the update log; kept here as the dated record. */
 const V3_NOTES = [
   { t: '19 Dec 2026, 22:43', title: 'Torpedo support retired', items: ['The Torpedo support is gone from the support bar and the skill tree. Skill points spent on it are handed back, and the supports after it move up one key.'] },
@@ -2864,6 +2864,7 @@ const V3_NOTES = [
   { t: '19 Dec 2026, 23:09', title: 'Frame rate counter fixed', items: ['The counter is now measured against the real clock. It could never read below 20 fps before and read high whenever frames ran long. It also shows the average frame time, and turns amber under 50 fps and red under 30.'] },
 ];
 const CHANGELOG = [
+  {"v": "6.02", "t": "25 Dec 2026, 19:26", "title": "A better fit on phones", "items": ["Held upright, the view now stands further back, so you see more of the coast at once. It stays much the same when you go in or out of full screen", "The screen size is checked all the time, so the picture always matches your browser, full screen or a turn of the phone", "The main menu is more compact on phones, and the buttons no longer overlap when the phone is sideways in the browser"]},
   {"v": "6.01", "t": "25 Dec 2026, 19:16", "title": "Full screen", "items": ["A Full screen button on the main menu and the pause menu. Press it again to go back", "iPhones do not allow web games to go full screen, so the button says so there"]},
   {"v": "6.0", "t": "23 Dec 2026, 01:27", "title": "The rolling sea", "items": ["The sea now rolls in from the Channel, rises, breaks on the shore and rocks the boats. Weather and seasons change the swell. If your device struggles it moves to a calmer sea, and you can choose either in Settings", "A pet dragon. From wave 2 a glowing egg can drift in: click or tap it to claim it, feed it once a round, and after eight rounds it hatches. It grows by eating the gulls you shoot, and once full grown it burns boats and drops them on each other. It is yours for good, even after a lost run", "The skill tree starts small and opens up as you unlock skills, instead of showing all 434 at once. Everything you already own is kept", "All 26 forts have been remodelled, from the clifftop camp to the Eternal Refort, with proper battlements, gatehouses, arrow loops, slate roofs, stone bastions and gun batteries built into the cliff", "New high-resolution stone, brick, timber and metal, with moss, rain streaks, soft shadows in the corners, and snow or a wet shine when the weather turns", "Every main gun and turret has a new position on a raised gun drum, so they no longer cut through walls or each other, and they fire over the battlements", "Turrets now go for a boat they can hit cleanly before one hidden behind a wall or under the cliff", "Extra main guns have their own stone towers"]},
   {"v": "4.11", "t": "22 Dec 2026, 19:40", "title": "How to play", "items": ["New players now get a guide laid over their first game: picking a hero and a gun, firing, winning the wave, the skill tree, the Quartermaster and going back out for wave 2", "Nothing is paused or blocked by it, and it moves on by itself as you play. Skip it at any time", "Replay it whenever you like from How to play on the main menu", "The What's new panel and the tips during a run now fade away by themselves, so you no longer have to close them"]},
@@ -2996,8 +2997,8 @@ function layoutCamera() {
   const a = innerWidth / innerHeight;
   if (a >= 1.2) { CAM.pos.set(36, 68, -64); CAM.tgt.set(10, 0, 42); camera.fov = 50; }
   else if (a >= .8) { CAM.pos.set(26, 80, -70); CAM.tgt.set(10, 0, 50); camera.fov = 54; }
-  else if (a >= .62) { CAM.pos.set(14, 118, -78); CAM.tgt.set(11, 0, 54); camera.fov = 60; }
-  else { CAM.pos.set(11, 80, -66); CAM.tgt.set(11, 0, 72); camera.fov = 74; } // tall phones: 2.5D view from behind the cliffs, wide lens so the lanes fit
+  else { /* phones held upright: a 2.5D view from behind the cliffs. It stands back far enough to fit the lanes across the screen, so the browser (shorter, with its address bar) and full screen show the same stretch of coast */
+    const d = Math.min(200, 80 / (Math.tan(37 * D2R) * a)); CAM.tgt.set(11, 0, 70); CAM.pos.set(11, d * .588, 70 - d * .809); camera.fov = 74; }
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -3007,6 +3008,10 @@ function resize() {
   if (GAME.state === 'tree') applyTV();
 }
 addEventListener('resize', resize);
+/* phones do not always report a new size: the address bar slides away, full screen comes and goes, or the page starts before its size is settled. So the size is checked twice a second as well */
+const SIZE = { w: 0, h: 0, r: 0 };
+function sizeCheck() { const w = innerWidth, h = innerHeight, r = devicePixelRatio || 1; if (w === SIZE.w && h === SIZE.h && r === SIZE.r) return; const first = !SIZE.r, dpr = r !== SIZE.r; SIZE.w = w; SIZE.h = h; SIZE.r = r; if (!first && dpr && typeof applySettings === 'function') applySettings(); else resize(); }
+setInterval(sizeCheck, 500);
 
 // ================= main loop =================
 const clock = new THREE.Clock();

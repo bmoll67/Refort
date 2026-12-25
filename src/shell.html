@@ -10,7 +10,7 @@
 <style>
 :root{color-scheme:dark;--ink:#f4f0e6;--navy:#0f1d33;--panel:rgba(12,22,38,.9);--line:rgba(255,255,255,.12);--gold:#f2c14e;--red:#e0553b;--sea:#3aa9cc}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;color:var(--ink);font:16px/1.4 'Barlow Semi Condensed',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%;margin:0;height:100%;overflow:hidden;background:#0b1220;color:var(--ink);font:16px/1.4 'Barlow Semi Condensed',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
 #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button{font:inherit;color:inherit;cursor:pointer;border:0;min-height:44px;border-radius:10px}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
@@ -599,6 +599,30 @@ body.nvOn #jfHud,body.nvOn #reticle,body.nvOn #xhair{display:none!important}
 body.nvOn:not(.touch) #supBar{max-width:96vw;bottom:max(10px,env(safe-area-inset-bottom))}
 body.nvOn:not(.touch) #nvHud{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px)}
 body.nvShoot canvas{cursor:crosshair}
+/* ---- phones: these come last so that they win ---- */
+@media (max-width:700px) and (orientation:portrait){
+#menu .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#menu .acts #mPlay{grid-column:1/-1;font-size:17px;min-height:48px}
+#menu .acts button{margin:0;min-height:42px;padding:6px 8px;font-size:14px}
+#menu .tag{font-size:15px}#menu .how{font-size:13px}
+body.touch #drgC{right:auto!important;left:50%;width:max-content;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 14px)!important}
+body.touch #supBar{max-height:calc(100vh - 276px);max-height:calc(100dvh - 276px);flex-wrap:wrap-reverse;align-content:flex-start}
+}
+@media (max-height:660px) and (orientation:portrait){body.touch .sup{min-height:28px;padding:0 7px}body.touch .sup b{font-size:11px;line-height:1.15}body.touch .sup span{font-size:9px;line-height:1.1}body.touch #supBar{gap:3px}}
+/* on its side: the call-ins fill rows beside FIRE instead of one tall column that ran off the top */
+@media (max-height:520px) and (orientation:landscape){
+body.touch #supBar{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:stretch;right:calc(max(16px,env(safe-area-inset-right)) + 108px);bottom:14px;max-width:calc(100vw - 480px)}
+body.touch #drgC{right:auto!important;left:154px;width:max-content;bottom:14px!important}
+}
+/* and in a browser, where the address bar leaves very little height: the side buttons line up along the foot, next to the joystick */
+@media (max-height:380px) and (orientation:landscape){
+body.touch #heroBtn{left:154px!important;bottom:14px!important}
+body.touch #ammoB{left:154px!important;bottom:62px!important}
+body.touch #vaneB{left:154px!important;bottom:104px!important}
+body.touch #drgC{left:276px}
+body.touch .sup{min-height:30px;padding:0 7px}body.touch .sup b{font-size:11px}body.touch .sup span{font-size:9px}
+#hSeason{top:calc(max(6px,env(safe-area-inset-top)) + 116px)}
+}
 </style>
 </head>
 <body>

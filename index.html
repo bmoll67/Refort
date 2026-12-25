@@ -10,7 +10,7 @@
 <style>
 :root{color-scheme:dark;--ink:#f4f0e6;--navy:#0f1d33;--panel:rgba(12,22,38,.9);--line:rgba(255,255,255,.12);--gold:#f2c14e;--red:#e0553b;--sea:#3aa9cc}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;color:var(--ink);font:16px/1.4 'Barlow Semi Condensed',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%;margin:0;height:100%;overflow:hidden;background:#0b1220;color:var(--ink);font:16px/1.4 'Barlow Semi Condensed',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
 #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button{font:inherit;color:inherit;cursor:pointer;border:0;min-height:44px;border-radius:10px}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
@@ -599,6 +599,30 @@ body.nvOn #jfHud,body.nvOn #reticle,body.nvOn #xhair{display:none!important}
 body.nvOn:not(.touch) #supBar{max-width:96vw;bottom:max(10px,env(safe-area-inset-bottom))}
 body.nvOn:not(.touch) #nvHud{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px)}
 body.nvShoot canvas{cursor:crosshair}
+/* ---- phones: these come last so that they win ---- */
+@media (max-width:700px) and (orientation:portrait){
+#menu .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#menu .acts #mPlay{grid-column:1/-1;font-size:17px;min-height:48px}
+#menu .acts button{margin:0;min-height:42px;padding:6px 8px;font-size:14px}
+#menu .tag{font-size:15px}#menu .how{font-size:13px}
+body.touch #drgC{right:auto!important;left:50%;width:max-content;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 14px)!important}
+body.touch #supBar{max-height:calc(100vh - 276px);max-height:calc(100dvh - 276px);flex-wrap:wrap-reverse;align-content:flex-start}
+}
+@media (max-height:660px) and (orientation:portrait){body.touch .sup{min-height:28px;padding:0 7px}body.touch .sup b{font-size:11px;line-height:1.15}body.touch .sup span{font-size:9px;line-height:1.1}body.touch #supBar{gap:3px}}
+/* on its side: the call-ins fill rows beside FIRE instead of one tall column that ran off the top */
+@media (max-height:520px) and (orientation:landscape){
+body.touch #supBar{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:stretch;right:calc(max(16px,env(safe-area-inset-right)) + 108px);bottom:14px;max-width:calc(100vw - 480px)}
+body.touch #drgC{right:auto!important;left:154px;width:max-content;bottom:14px!important}
+}
+/* and in a browser, where the address bar leaves very little height: the side buttons line up along the foot, next to the joystick */
+@media (max-height:380px) and (orientation:landscape){
+body.touch #heroBtn{left:154px!important;bottom:14px!important}
+body.touch #ammoB{left:154px!important;bottom:62px!important}
+body.touch #vaneB{left:154px!important;bottom:104px!important}
+body.touch #drgC{left:276px}
+body.touch .sup{min-height:30px;padding:0 7px}body.touch .sup b{font-size:11px}body.touch .sup span{font-size:9px}
+#hSeason{top:calc(max(6px,env(safe-area-inset-top)) + 116px)}
+}
 </style>
 </head>
 <body>
@@ -7044,7 +7068,7 @@ addEventListener('keydown', e => {
 $('#mDevW').addEventListener('input', () => { DEV.wave = clamp(Math.round(+$('#mDevW').value || 1), 1, 999); try { localStorage.setItem('refort.devWave', DEV.wave); } catch (e) { } $('#mPlay').textContent = `Defend the cliffs from wave ${DEV.wave}`; });
 $('#mDevOff').onclick = devOff;
 $('#mTree').onclick = () => { AU.init(); AU.ui(); openTree('menu'); };
-const VERSION = '6.01';
+const VERSION = '6.02';
 /* The notes that were held back for V3. They went out in the 3.0 entry of the update log; kept here as the dated record. */
 const V3_NOTES = [
   { t: '19 Dec 2026, 22:43', title: 'Torpedo support retired', items: ['The Torpedo support is gone from the support bar and the skill tree. Skill points spent on it are handed back, and the supports after it move up one key.'] },
@@ -7059,6 +7083,7 @@ const V3_NOTES = [
   { t: '19 Dec 2026, 23:09', title: 'Frame rate counter fixed', items: ['The counter is now measured against the real clock. It could never read below 20 fps before and read high whenever frames ran long. It also shows the average frame time, and turns amber under 50 fps and red under 30.'] },
 ];
 const CHANGELOG = [
+  {"v": "6.02", "t": "25 Dec 2026, 19:26", "title": "A better fit on phones", "items": ["Held upright, the view now stands further back, so you see more of the coast at once. It stays much the same when you go in or out of full screen", "The screen size is checked all the time, so the picture always matches your browser, full screen or a turn of the phone", "The main menu is more compact on phones, and the buttons no longer overlap when the phone is sideways in the browser"]},
   {"v": "6.01", "t": "25 Dec 2026, 19:16", "title": "Full screen", "items": ["A Full screen button on the main menu and the pause menu. Press it again to go back", "iPhones do not allow web games to go full screen, so the button says so there"]},
   {"v": "6.0", "t": "23 Dec 2026, 01:27", "title": "The rolling sea", "items": ["The sea now rolls in from the Channel, rises, breaks on the shore and rocks the boats. Weather and seasons change the swell. If your device struggles it moves to a calmer sea, and you can choose either in Settings", "A pet dragon. From wave 2 a glowing egg can drift in: click or tap it to claim it, feed it once a round, and after eight rounds it hatches. It grows by eating the gulls you shoot, and once full grown it burns boats and drops them on each other. It is yours for good, even after a lost run", "The skill tree starts small and opens up as you unlock skills, instead of showing all 434 at once. Everything you already own is kept", "All 26 forts have been remodelled, from the clifftop camp to the Eternal Refort, with proper battlements, gatehouses, arrow loops, slate roofs, stone bastions and gun batteries built into the cliff", "New high-resolution stone, brick, timber and metal, with moss, rain streaks, soft shadows in the corners, and snow or a wet shine when the weather turns", "Every main gun and turret has a new position on a raised gun drum, so they no longer cut through walls or each other, and they fire over the battlements", "Turrets now go for a boat they can hit cleanly before one hidden behind a wall or under the cliff", "Extra main guns have their own stone towers"]},
   {"v": "4.11", "t": "22 Dec 2026, 19:40", "title": "How to play", "items": ["New players now get a guide laid over their first game: picking a hero and a gun, firing, winning the wave, the skill tree, the Quartermaster and going back out for wave 2", "Nothing is paused or blocked by it, and it moves on by itself as you play. Skip it at any time", "Replay it whenever you like from How to play on the main menu", "The What's new panel and the tips during a run now fade away by themselves, so you no longer have to close them"]},
@@ -7191,8 +7216,8 @@ function layoutCamera() {
   const a = innerWidth / innerHeight;
   if (a >= 1.2) { CAM.pos.set(36, 68, -64); CAM.tgt.set(10, 0, 42); camera.fov = 50; }
   else if (a >= .8) { CAM.pos.set(26, 80, -70); CAM.tgt.set(10, 0, 50); camera.fov = 54; }
-  else if (a >= .62) { CAM.pos.set(14, 118, -78); CAM.tgt.set(11, 0, 54); camera.fov = 60; }
-  else { CAM.pos.set(11, 80, -66); CAM.tgt.set(11, 0, 72); camera.fov = 74; } // tall phones: 2.5D view from behind the cliffs, wide lens so the lanes fit
+  else { /* phones held upright: a 2.5D view from behind the cliffs. It stands back far enough to fit the lanes across the screen, so the browser (shorter, with its address bar) and full screen show the same stretch of coast */
+    const d = Math.min(200, 80 / (Math.tan(37 * D2R) * a)); CAM.tgt.set(11, 0, 70); CAM.pos.set(11, d * .588, 70 - d * .809); camera.fov = 74; }
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -7202,6 +7227,10 @@ function resize() {
   if (GAME.state === 'tree') applyTV();
 }
 addEventListener('resize', resize);
+/* phones do not always report a new size: the address bar slides away, full screen comes and goes, or the page starts before its size is settled. So the size is checked twice a second as well */
+const SIZE = { w: 0, h: 0, r: 0 };
+function sizeCheck() { const w = innerWidth, h = innerHeight, r = devicePixelRatio || 1; if (w === SIZE.w && h === SIZE.h && r === SIZE.r) return; const first = !SIZE.r, dpr = r !== SIZE.r; SIZE.w = w; SIZE.h = h; SIZE.r = r; if (!first && dpr && typeof applySettings === 'function') applySettings(); else resize(); }
+setInterval(sizeCheck, 500);
 
 // ================= main loop =================
 const clock = new THREE.Clock();
@@ -11366,7 +11395,7 @@ for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if ($('#bug').c
 Object.assign(window.REFORT, { openBug, bugInfo });
 
 // leaderboard snapshot, written by tools/lb_pull.py from the published Google Sheet at build time
-var LB_DATA = {"at": "25 Dec 2026, 19:17", "rows": [{"name": "Jon Paul", "wave": 6967, "sunk": 953100000, "ver": "4.01"}, {"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
+var LB_DATA = {"at": "25 Dec 2026, 19:29", "rows": [{"name": "Jon Paul", "wave": 6967, "sunk": 953100000, "ver": "4.01"}, {"name": "\ud83d\ude2d\ud83d\ude2d\ud83d\ude2d", "wave": 2, "sunk": 31, "ver": "3.07"}]};
 
 // ================= leaderboard =================
 // The player's name is asked once on the first screen (optional), can be set later from the HUD reminder, and the
